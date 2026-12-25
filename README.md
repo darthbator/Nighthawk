@@ -1,5 +1,7 @@
 # Nighthawk
 
+![Edward Hopper's Nighthawks: three customers and a soda jerk in a brightly lit corner diner at night](docs/nighthawks.webp)
+
 Hopper's *Nighthawks* as a three.js scene. `npm install`, then `npm run dev`.
 
 - **Space**: drink your coffee; when the cup is empty, order another
