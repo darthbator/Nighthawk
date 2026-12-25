@@ -1,6 +1,8 @@
 # Nighthawk
 
-![Edward Hopper's Nighthawks: three customers and a soda jerk in a brightly lit corner diner at night](docs/nighthawks.webp)
+[![Edward Hopper's Nighthawks: three customers and a soda jerk in a brightly lit corner diner at night](docs/nighthawks.webp)](https://nighthawk.davidbator.com)
+
+**[Play it in your browser](https://nighthawk.davidbator.com)**, on a computer or a phone.
 
 Hopper's *Nighthawks* as a three.js scene. `npm install`, then `npm run dev`.
 
