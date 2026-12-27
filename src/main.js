@@ -30,40 +30,50 @@ async function say(who, whom, text) {
   await wait(d - .4); await to(f, { talk: 0 }, .2); face[whom].nod(rand(.03, .1)); if (who === 'woman') to(pair, { hand: 0, turn: 0 }, .8, ease.soft);
 }
 async function company() {
-  let bag = [], n = 0; const business = [() => pair.drag(), () => pair.consider(), () => pair.shiftWeight(), () => pair.taste(), () => { pair.look('man', 'out'); return wait(2.5).then(() => pair.look('man', 'rest')); }, () => { pair.look('woman', 'you'); return wait(2).then(() => pair.look('woman', 'rest')); }];
+  let bag = [], n = 0; const business = [() => pair.drag(), () => pair.consider(), () => pair.shiftWeight(), () => pair.taste(), () => pair.brush(), () => pair.exhale(), () => pair.drum(), () => pair.laugh(), () => { pair.look('man', 'out'); return wait(2.5).then(() => pair.look('man', 'rest')); }, () => pair.toss(), () => pair.ponder(), () => { pair.look('woman', 'you'); return wait(2).then(() => pair.look('woman', 'rest')); }, () => pair.laugh('man')];
   const near = () => !jerk.busy && Math.abs(jerk.x) < 60;
   for (;;) {
     if (!bag.length) bag = conversations.map((c, i) => [i || clock.t > 60 ? Math.random() : 2, c]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
     let i = bag.length - 1; while (i >= 0 && !near() && bag[i].some(l => l.includes('jerk'))) i--;
     if (i >= 0) for (const [who, whom, text] of bag.splice(i, 1)[0]) { if ((who === 'jerk' || whom === 'jerk') && !near()) break; await say(who, whom, text); await wait(rand(.3, 1)); }
     await wait(rand(.6, 1.6)); turn('man', 'rest'); await wait(rand(.2, .7)); turn('woman', 'rest'); if (near()) turn('jerk', 'rest');
-    for (let k = 0; k < 2; k++) { await wait(rand(.8, 2.2)); await business[n++ % business.length](); }
+    for (let k = 0; k < 3; k++) { await wait(rand(.8, 2.2)); await business[n++ % business.length](); }
   }
 }
 
 // ------------------------------------------------------------------ the soda jerk's night
 let order = false;
+async function serve() { // he has the pot in his hand and is standing in front of you
+  while (you.busyR) await wait(.1);
+  await jerk.pour(V(1486, 879, 153), k => { you.coffee = Math.max(you.coffee, k * CUP); }); you.look('rest'); order = you.waiting = false; await jerk.back();
+}
+async function topUp() { // the man's cup; if you have asked meanwhile, yours is next
+  await jerk.fetch(-196); while (pair.busy) await wait(.1); pair.busy = true; pair.look('man', 'jerk'); await jerk.pour(V(1775, 846, 20), () => {}, 1); pair.m.nod(.08); pair.busy = false; wait(.8).then(() => pair.look('man', 'rest'));
+  if (order) { await jerk.walk(-486); await serve(); } else await jerk.back();
+}
 async function shift() {
-  const jobs = [() => jerk.wipe(), () => jerk.polish(), () => jerk.wipe(-318)]; let j = 0; await wait(3.2);
+  const jobs = [() => jerk.wipe(), () => jerk.brow(), () => jerk.polish(), () => jerk.shine(), topUp, () => jerk.stretch(), () => jerk.wipe(-318)]; let j = 0; await wait(3.2);
   for (;;) {
-    if (order) {
-      await jerk.fetch(); while (you.busyR) await wait(.1);
-      const rim = V(1486, 879, 153); await jerk.pour(rim, k => { you.coffee = Math.max(you.coffee, k * CUP); }); you.look('rest'); order = you.waiting = false; you.idle = 0; await jerk.back();
-    } else { await jobs[j++ % jobs.length](); const t = clock.t + rand(3, 7); while (clock.t < t && !order) await wait(.15); }
+    if (order) { await jerk.fetch(); await serve(); }
+    else { await jobs[j++ % jobs.length](); const t = clock.t + rand(3, 7); while (clock.t < t && !order) await wait(.15); }
   }
 }
 
 // ------------------------------------------------------------------ your verbs
-let landed = false; const used = new Set();
-function hinted(k) { if (mobile) return; used.add(k); $(`#h-${k}`).style.opacity = 0; if (used.size === 2) $('#hint').classList.remove('on'); }
+let landed = false; const label = { space: $('#h-space span'), shift: $('#h-shift span') }, say_ = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+/** the prompts always name what the button would do right now */
+function prompts() {
+  $('#hint').classList.toggle('busy', you.busy); $('#h-space').classList.toggle('wait', order);
+  say_(label.space, you.coffee > 0 && !order ? 'drink' : 'order coffee'); say_(label.shift, you.lit ? 'smoke' : 'light cigarette');
+}
 // one thing at a time: while either is going on, the other waits; a lit cigarette goes in the ashtray before he drinks
 async function coffee() {
-  if (!landed || !you.awake || you.busy || (order && you.coffee < CUP)) return; hinted('space');
+  if (!landed || !you.awake || you.busy || (order && you.coffee < CUP)) return;
   you.busyR = true; if (you.lit && you.at === 'hand') await you.park();
   if (you.coffee > 0) return you.sip();
   order = you.waiting = true; await you.beckon();
 }
-async function smoke() { if (!landed || !you.awake || you.busy) return; hinted('shift'); return you.lit ? you.drag() : you.light(); }
+async function smoke() { if (!landed || !you.awake || you.busy) return; return you.lit ? you.drag() : you.light(); }
 addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); coffee(); } else if (e.key === 'Shift' && !e.repeat) smoke(); });
 $('#h-space').addEventListener('click', e => { e.currentTarget.blur(); coffee(); }); $('#h-shift').addEventListener('click', e => { e.currentTarget.blur(); smoke(); });
 
@@ -84,7 +94,7 @@ async function arrive() {
 
 function update(dt) {
   tick(dt); seam.material.uniforms.alpha.value = Math.max(0, 1 - st.pull * 60); $('#veil').style.opacity = veil.o; sound?.level(st.pull, 1 - veil.o);
-  if (landed) $('#hint').classList.toggle('busy', you.busy);
+  if (landed) prompts();
   for (const g of [pair, jerk, you]) { const a = 1 - life.k; g.edge.u.alpha.value = a; g.edge.mesh.visible = a > 0; }
   if (life.k > 0 || !update.once) { pair.update(dt); jerk.update(dt); you.update(dt); update.once = true; }
 }

@@ -9,6 +9,8 @@ Hopper's *Nighthawks* as a three.js scene. `npm install`, then `npm run dev`.
 - **Space**: drink your coffee; when the cup is empty, order another
 - **Shift**: take out and light a cigarette, then smoke it
 
+The prompts on screen always name what the button will do next.
+
 `?skip` jumps past the opening move. `?still` shows the untouched resting frame.
 
 On phones and tablets it plays in landscape (turning itself if the phone is upright) with buttons for both. One at a time: a lit cigarette waits in the ashtray while you drink.

@@ -30,7 +30,7 @@ export class You {
     this.air = st.add(new Easel([1210, 420, 1640, 930], S.d * (1 + 66 / 2200), 2, true)); this.smoke = new paint.Smoke(); this.steam = new paint.Smoke(); this.e1 = this.e2 = 0;
     this.glare = st.add(new Easel([1290, 660, 1500, 860], S.d * .97, 1.5));
     this.edge = st.add(new Puppet(plates.edge_you.tex, plates.edge_you.box, S.d, 80));
-    Object.assign(this, { coffee: CUP, lit: false, busyR: false, busyL: false, onR: 0, onL: 0, tip: 0, len: 0, at: null, flame: 0, glow: 0, back: 0, shrug: 0, shrugL: 0, lean: 0, idle: 0, glassAt: 'hand', awake: false, wear: 1, carry: 0, round: 0 });
+    Object.assign(this, { coffee: CUP, lit: false, busyR: false, busyL: false, onR: 0, onL: 0, tip: 0, len: 0, at: null, flame: 0, glow: 0, back: 0, shrug: 0, shrugL: 0, lean: 0, glassAt: 'hand', awake: false, wear: 1, carry: 0, round: 0 });
     this.glassHome = new Vector3(1459, K.top(1459, -172) + 14, -172); this.glassHeld = V(1469, 848, -122);
     this.tray = V(1317, 881, -128); this.elbowR = [.45, -.85, -.1];
     this.RH = new Reach(this.right, { pos: () => this.glassHeld, q: GLASS, grip: [.64, .02, -.25], pose: 'cup', pole: [-.22, -.9, .05], firm: 7 });
@@ -73,8 +73,6 @@ export class You {
     });
     this.shade.begin(); this.shade.cast(this.mugP.clone().setY(this.mugP.y - 13), 14, 16, .8 * sstep(0, .02, this.carry + (this.raised ? 1 : 0)));
     if (this.right.on) { this.shade.cast(this.right.hand.point([.5, 0, 0]), 16, 20, .7); this.shade.cast(this.right.E, 18, 20, .7); } if (this.left.on) this.shade.cast(this.left.E, 17, 20, .8);
-    // left alone long enough, he picks his water back up, the way we found him
-    if (this.awake && !this.busy && this.glassAt === 'table' && !this.waiting && (this.idle += dt) > 9) this.resume();
     this.body.shadeFrom([this.right, this.left], (1 - this.wear) * .7);
   }
   get busy() { return this.busyR || this.busyL; }
@@ -82,7 +80,7 @@ export class You {
   look(at, k = 1) { const l = LOOK[at]; this.f.look(l[0] * k, l[1] * k, l[0] * -.05 * k); }
   // ------------------------------------------------ right hand: glass and cup
   async free() { // out of the painted pose: puts the water glass down first
-    this.idle = 0; if (this.glassAt === 'table') return;
+    if (this.glassAt === 'table') return;
     await this.RH.go({ pos: () => this.glassHome, q: facing([-.1, .1, -1], [-.8, .1, -.1]), grip: 'cup', pose: 'cup', pole: this.elbowR }, .55); this.glassAt = 'table';
   }
   grab = () => turned(HOLD.clone().slerp(DRINK, this.round / .66), this.mugQ);
@@ -90,7 +88,11 @@ export class You {
   /** elbow hangs by the counter, then swings up and out as the cup rises */
   wing = () => new Vector3(...this.elbowR).lerp(new Vector3(.75, -.9, -.3), sstep(0, .75, this.carry));
   async take() { this.round = 0; this.look('down'); await this.RH.go({ ...this.hold(), pole: this.wing }, .5, { open: 1, arc: [10, 6, 0] }); }
-  async rest() { await this.RH.go({ pos: () => new Vector3(1447, this.counter.top(1447, -104) + 9, -104), q: facing([-.72, -.05, -.70], [-.05, -1, .05]), grip: 'palm', pose: 'flat', pole: this.elbowR }, .55, { arc: [6, 7, 0], open: .6 }); this.idle = 0; }
+  /** back to his water, the way we found him */
+  async rest() {
+    await this.RH.go({ pos: () => this.glassHome, q: facing([-.1, .1, -1], [-.8, .1, -.1]), grip: 'cup', pose: 'cup', pole: this.elbowR }, .7, { open: 1, arc: [6, 12, 0] }); this.glassAt = 'hand';
+    await this.RH.go({ pos: () => this.glassHeld, q: GLASS, grip: [.64, .02, -.25], pose: 'cup', pole: [-.22, -.9, .05], firm: 7 }, .7);
+  }
   async sip() {
     this.busyR = true; await this.free(); await this.take(); await wait(.08);
     this.look('down', .6); to(this, { round: .66 }, .8, ease.soft); to(this, { shrug: 1 }, .85, ease.soft);
@@ -105,7 +107,6 @@ export class You {
     await during(.6, k => { this.mugP.copy(a).lerp(b, ease.soft(k)); }); await during(1.1, k => { this.mugP.copy(b); this.mugQ.setFromAxisAngle(new Vector3(0, 0, 1), Math.sin(k * PI2 * 2) * .22 * Math.sin(k * Math.PI)); });
     to(this, { shrug: 0 }, .6, ease.soft); await during(.6, k => { this.mugP.copy(b).lerp(a, ease.soft(k)); }); this.mugQ.identity(); this.raised = false; await wait(.08); await this.rest(); this.busyR = false;
   }
-  async resume() { this.busyR = true; const g = facing([-.1, .1, -1], [-.8, .1, -.1]); await this.RH.go({ pos: () => this.glassHome, q: g, grip: 'cup', pose: 'cup', pole: this.elbowR }, .7, { open: 1, arc: [0, 10, 0] }); this.glassAt = 'hand'; await this.RH.go({ pos: () => this.glassHeld, q: GLASS, grip: [.64, .02, -.25], pose: 'cup', pole: [-.22, -.9, .05], firm: 7 }, .7); this.idle = 0; this.busyR = false; }
   // ------------------------------------------------ left hand: cigarette
   /** elbow planted out on the counter, forearm up and leaning in, hand beside his cheek */
   prop_() { return { pos: () => V(1338, 768 - this.f.breath * .6, -80), q: facing([.42, .86, -.28], [.78, -.38, .50]), grip: 'smoke', pose: 'smoke', pole: [-1, -.62, .12], firm: 2.4 }; }

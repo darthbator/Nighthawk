@@ -25,13 +25,18 @@
   #hint button{all:unset;cursor:pointer;margin:0 1.2em;transition:opacity 1.2s;-webkit-tap-highlight-color:transparent;user-select:none}
   #hint button:focus-visible{outline:1px solid #d9d6ae;outline-offset:.4em}
   #hint b{font-weight:400;font-variant:small-caps;letter-spacing:.08em;border:1px solid #d9d6ae88;border-radius:.25em;padding:0 .5em .1em;margin-right:.45em}
+  body:not(.touch) #hint{display:grid;grid-template-columns:1fr 1fr}
+  body:not(.touch) #h-shift{justify-self:end}
+  body:not(.touch) #h-space{justify-self:start}
+  #hint.busy button,#hint #h-space.wait{opacity:.45}
   #hint svg{display:none}
   .touch #hint{--pad:max(18px,env(safe-area-inset-left),env(safe-area-inset-right),env(safe-area-inset-top),env(safe-area-inset-bottom));bottom:18px;display:flex;justify-content:space-between;padding:0 var(--pad);box-sizing:border-box}
-  .touch #hint button{margin:0;width:84px;height:84px;border-radius:50%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;color:#ece9c2;background:#0e1718d9;border:2px solid #d9d6ae99;-webkit-touch-callout:none;transition:opacity .3s,background .12s,transform .12s}
+  .touch #hint button{margin:0;width:84px;height:84px;border-radius:50%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;line-height:1.05;text-align:center;color:#ece9c2;background:#0e1718d9;border:2px solid #d9d6ae99;-webkit-touch-callout:none;transition:opacity .3s,background .12s,transform .12s}
   .touch #hint button:active{background:#3b5a52;transform:scale(.94)}
   .touch #hint svg{display:block;width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .touch #hint span{max-width:60px}
   .touch #hint b{display:none}
-  .touch #hint.busy button{opacity:.38}
+  .touch #hint.busy button,.touch #hint #h-space.wait{opacity:.38}
 </style>
 </head>
 <body>
@@ -39,8 +44,8 @@
 <div id="frame"><div id="veil"></div></div>
 <div id="gate"><span class="k">click or press a key</span><span class="t">tap to come in</span></div>
 <div id="hint">
-<button id="h-shift" aria-label="cigarette"><svg viewBox="0 0 34 34"><path d="M4 24h20v4H4zM27 24v4M30.5 24v4M27 19c0-4-5-3.5-5-7 0-2.500 2-3 2-5.500M30.500 19c0-5-4-5-4-8.500"/></svg><b>shift</b>cigarette</button>
-<button id="h-space" aria-label="coffee"><svg viewBox="0 0 34 34"><path d="M6 14h18v8a7 7 0 0 1-7 7h-4a7 7 0 0 1-7-7zM24 16h2.500a3.500 3.500 0 0 1 0 7.500H24M11 10c0-2 2-2 2-4M17 10c0-2 2-2 2-4"/></svg><b>space</b>coffee</button>
+<button id="h-shift" ><svg viewBox="0 0 34 34"><path d="M4 24h20v4H4zM27 24v4M30.5 24v4M27 19c0-4-5-3.5-5-7 0-2.500 2-3 2-5.500M30.500 19c0-5-4-5-4-8.500"/></svg><b>shift</b><span>light cigarette</span></button>
+<button id="h-space" ><svg viewBox="0 0 34 34"><path d="M6 14h18v8a7 7 0 0 1-7 7h-4a7 7 0 0 1-7-7zM24 16h2.500a3.500 3.500 0 0 1 0 7.500H24M11 10c0-2 2-2 2-4M17 10c0-2 2-2 2-4"/></svg><b>space</b><span>drink</span></button>
 </div>
 </div>
 <script type="module" src="/src/main.js"></script>

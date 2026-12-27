@@ -17,7 +17,7 @@ export class Spring {
 
 /** Head, breath and mouth. */
 export class Face {
-  constructor(seed, w = 5) { this.s = seed; this.yaw = new Spring(w); this.pitch = new Spring(w); this.roll = new Spring(w * .8); this.talk = 0; this.gape = 0; this.beat = new Spring(13); this.nextBeat = 0; }
+  constructor(seed, w = 5) { this.s = seed; this.yaw = new Spring(w); this.pitch = new Spring(w); this.roll = new Spring(w * .8); this.talk = 0; this.gape = 0; this.beat = new Spring(13); this.nextBeat = 0; this.lid = 0; this.shut = 0; this.nextBlink = 2 + seed % 3; }
   look(y, p = 0, r = 0) { this.yaw.t = y; this.pitch.t = p; this.roll.t = r; }
   nod(k = .09) { this.beat.v = Math.min(this.beat.v + k * 18, 1.3); }
   step(dt) {
@@ -25,6 +25,8 @@ export class Face {
     if (this.talk > .3 && t > this.nextBeat) { this.nod(.02 + Math.random() * .045); this.nextBeat = t + .45 + Math.random() * .9; }
     const open = this.talk * clamp(noise(t * .9, s) * .5 + .85) * Math.max(0, Math.sin(t * 25 + noise(t * 2.3, s + 1) * 5)) ** .8 * (.65 + .35 * noise(t * 6, s + 2));
     this.gape = lerp(this.gape, open, 1 - Math.exp(-dt * 22));
+    if (t > this.nextBlink + .22) this.nextBlink = t + (Math.random() < .15 ? .25 : 1.8 + Math.random() * 4.5);
+    this.lid = life.k > .5 ? Math.max(this.shut, Math.sin(Math.PI * clamp((t - this.nextBlink) / .2))) : 0;      // eyes blink on their own; shut holds them closed
     const L = life.k, idle = f => noise(t * f, s + 5) * L;
     this.y = this.yaw.step(dt) + idle(.21) * .018; this.p = this.pitch.step(dt) + this.beat.step(dt) + idle(.17) * .010 + this.gape * .006; this.r = this.roll.step(dt) + idle(.13) * .012;
     this.breath = Math.sin(t * 1.35 + s * 2) * L;

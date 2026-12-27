@@ -8,7 +8,7 @@ export const V = (x, y, z = 0) => new THREE.Vector3(x, -y, z);
 const { Vector3, Matrix4, Quaternion } = THREE;
 const _s = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _m = new Matrix4(), _m2 = new Matrix4(), _q = new Quaternion();
 const _u = new Vector3(), _f = new Vector3(), _x = new Vector3(), _y = new Vector3(), _z = new Vector3(), _t = new Vector3(), _v = new Vector3(), _w = new Vector3(), _p = new Vector3();
-const FLEX = 2.48;      // an elbow closes to about 142 degrees
+const PI = Math.PI, FLEX = 2.48;      // an elbow closes to about 142 degrees
 export const UP = new Vector3(0, 1, 0), ZED = new Vector3(0, 0, 1);
 
 // ---------------------------------------------------------------- paint for forms Hopper never had to show
@@ -61,11 +61,17 @@ void main(){
   gl_Position = projectionMatrix * modelViewMatrix * vec4((p.x - ${(W / 2).toFixed(1)}) / ${F.toFixed(1)} * d, (p.y + ${(H / 2).toFixed(1)}) / ${F.toFixed(1)} * d, -d, 1.);
 }`;
 const frag = `
-uniform sampler2D map, ramp, noise; uniform vec4 box; uniform vec3 light; uniform float alpha, painted, wet, sheet; uniform vec4 plane; uniform vec2 ledge; uniform vec4 mouth; uniform float gape, shadeSide; uniform sampler2D body, swatch; uniform vec2 res; uniform vec4 limb[6]; uniform float limbK, back, imprint; varying vec2 vRest; uniform float joins, sleeve, swatchK, clean, zout; uniform sampler2D map2; uniform vec3 fire; uniform float fireK;
+uniform sampler2D map, ramp, noise; uniform vec4 box; uniform vec3 light; uniform float alpha, painted, wet, sheet; uniform vec4 plane; uniform vec2 ledge; uniform vec4 mouth; uniform float gape, shadeSide; uniform sampler2D body, swatch; uniform vec2 res; uniform vec4 limb[6]; uniform float limbK, back, imprint; varying vec2 vRest; uniform float joins, sleeve, swatchK, clean, zout; uniform sampler2D map2; uniform vec4 eyeA, eyeB; uniform float lid; uniform vec3 fire; uniform float fireK;
 varying vec3 vN0, vN, vR, vP; varying vec2 vU; flat varying float vT;
 float shadeBy(vec4 a, vec4 b, float skip){           // soft occlusion from one length of sleeve
   vec3 pa = vP - a.xyz, ba = b.xyz - a.xyz; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.), d = length(pa - ba * h) - mix(a.w, b.w, h);
   return (1. - smoothstep(-3., 30., d)) * smoothstep(skip - .22, skip + .2, h + step(skip, 0.));
+}
+// an upper lid comes down over a painted eye e = (x, y, half width, half height): stretched from the paint above it, with the lashes along its edge
+vec2 lidded(vec2 q, vec4 e, inout float skin, inout float lash){
+  if (e.z <= 0.) return q; vec2 d = (q - e.xy) / e.zw; float in_ = 1. - smoothstep(.8, 1.1, length(d)); if (in_ <= 0.) return q;
+  float edge = -1. + 1.4 * lid, over = in_ * smoothstep(.0, .25, lid) * (1. - smoothstep(edge - .12, edge + .12, d.y));
+  skin = max(skin, over); lash = max(lash, in_ * smoothstep(.3, .8, lid) * exp(-pow((d.y - edge) / .2, 2.))); return vec2(q.x, mix(q.y, e.y - e.w * .8, over * .75));
 }
 float lum(vec3 n){ return .40 + .60 * pow(.5 + .5 * dot(n, light), 1.35); }
 void main(){
@@ -74,7 +80,9 @@ void main(){
     vec2 px = gl_FragCoord.xy / res, dx = vec2(1.2, 0.) / res; vec4 bb = texture2D(body, px);
     float ba = min(bb.a, min(min(texture2D(body, px + dx).a, texture2D(body, px - dx).a), min(texture2D(body, px + dx.yx * vec2(1., res.x / res.y)).a, texture2D(body, px - dx.yx * vec2(1., res.x / res.y)).a))); // reach a hair under the edge, so no light leaks between
     float bz = ba > .5 ? ba - 100. : -999., k = sleeve > .5 ? mix(13., 1., smoothstep(12., 46., vU.x)) : .9;
-    if (sleeve > .5 && bz > -900.) { under = bb.rgb; sewn = 1. - smoothstep(3., 36., vU.x); }
+    if (sleeve > .5 && bz > -900.) { under = bb.rgb; sewn = 1. - smoothstep(3., 36., vU.x);
+      vec2 w = 9. * res.x / 2568. / res; float all_ = 0.; for (int i = 0; i < 8; i++) { float a = float(i) * .7854; all_ += step(.5, texture2D(body, px + vec2(cos(a), sin(a)) * w).a) + step(.5, texture2D(body, px + vec2(cos(a), sin(a)) * w * .5).a); }
+      sewn *= smoothstep(.5, .95, all_ / 16.); }                     // ...and fades before the jacket's outline, so its edge is not drawn across the sleeve
     join = smoothstep(-k, k, vP.z - bz); if (join < .004) discard;
   }
   if (painted > .5) {
@@ -83,11 +91,12 @@ void main(){
       float dx = (q.x - mouth.x) / mouth.z, o = gape * mouth.w * max(0., 1. - dx * dx), dy = q.y - mouth.y - dx * mouth.z * .06;
       if (dy > 0.) { dark = 1. - smoothstep(o - .7, o + .3, dy); q.y -= o * (1. - smoothstep(o, o + 13., dy)); }
     }
+    float skin = 0., lash = 0.; if (lid > .01) { q = lidded(q, eyeA, skin, lash); q = lidded(q, eyeB, skin, lash); }
     // paint that was edge-on to Hopper has no detail to show when it comes round: let it go soft and fall into shade
     vec3 n0 = normalize(vN0); float side = (1. - smoothstep(.12, .62, abs(n0.z))) * smoothstep(.004, .05, 1. - dot(n, n0));
     c = texture2D(map, (q - box.xy) / (box.zw - box.xy), side * 4.5).rgb * (1. - side * shadeSide);
     if (clean > 0.) c = mix(c, texture2D(map2, (q - box.xy) / (box.zw - box.xy), side * 4.5).rgb * (1. - side * shadeSide), clean);
-    c = mix(c, c * .30 + vec3(.05, .015, .01), dark * .8);
+    c = mix(c, c * .30 + vec3(.05, .015, .01), dark * .8); if (lid > .01) c = mix(mix(c, texture2D(map, (eyeA.xy + vec2(0., eyeA.w * 1.6) - box.xy) / (box.zw - box.xy)).rgb * .8, skin * .38), vec3(.17, .09, .06), lash * .7);
     if (back > .5 && q.x < 2125. && q.y > 764. && q.y < 812. && side > 0.) c = mix(c, vec3(.36, .19, .10) * (.75 + .5 * c.r), side * smoothstep(-.1, .3, n0.x) * smoothstep(764., 780., q.y) * (1. - smoothstep(800., 812., q.y)));   // the back of his head is hair
     if (back > .5 && side > 0. && n0.x > -.1) {            // seen from behind he is plain cloth, painted by the same light as his sleeves
       float cloth = max(smoothstep(806., 818., q.y + (q.x - 2125.) * .3), 1. - smoothstep(760., 770., q.y)), lit = pow(clamp(.5 + .5 * dot(n, light), 0., 1.), 1.5) + .10 + (texture2D(noise, vec2(vR.z, vR.y) / 130.).r - .5) * .12;
@@ -119,7 +128,7 @@ export function paintMaterial(o) {
     map: { value: o.map ?? null }, ramp: { value: rampTex }, noise: { value: noiseTex }, box: { value: new THREE.Vector4(...(o.box ?? [0, 0, 1, 1])) },
     light: { value: o.set.light }, plane: { value: o.onCounter ? o.set.plane : new THREE.Vector4() }, ledge: { value: o.set.ledge }, d0: { value: o.set.d }, alpha: { value: 1 }, painted: { value: o.map ? 1 : 0 }, wet: { value: o.wet ? 1 : 0 }, sheet: { value: o.sheet ? 1 : 0 },
     mouth: { value: new THREE.Vector4() }, gape: { value: 0 }, shadeSide: { value: o.shadeSide ?? .1 }, jawY: { value: 0 }, B: { value: Array.from({ length: NB }, () => new Matrix4()) }, fire: o.set.fire, fireK: o.set.fireK,
-    body: o.set.zmap, res: o.set.res, joins: { value: o.joins ? 1 : 0 }, sleeve: { value: o.sleeve ? 1 : 0 }, swatch: { value: o.swatch ?? noiseTex }, swatchK: { value: o.swatch ? o.swatch.image.width : 0 }, clean: { value: 0 }, limb: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 9999, 0, 0)) }, limbK: { value: 0 }, back: { value: o.back ? 1 : 0 }, imprint: { value: 0 }, zout: { value: 0 }, map2: { value: o.map2 ?? o.map ?? null },
+    body: o.set.zmap, res: o.set.res, joins: { value: o.joins ? 1 : 0 }, sleeve: { value: o.sleeve ? 1 : 0 }, swatch: { value: o.swatch ?? noiseTex }, swatchK: { value: o.swatch ? o.swatch.image.width : 0 }, clean: { value: 0 }, limb: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 9999, 0, 0)) }, limbK: { value: 0 }, back: { value: o.back ? 1 : 0 }, imprint: { value: 0 }, zout: { value: 0 }, eyeA: { value: new THREE.Vector4() }, eyeB: { value: new THREE.Vector4() }, lid: { value: 0 }, map2: { value: o.map2 ?? o.map ?? null },
   };
   return new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag, uniforms: u, side: THREE.DoubleSide, transparent: true, depthTest: true, depthWrite: true,
@@ -204,7 +213,7 @@ export class Body {
     g.setAttribute('bi', new THREE.BufferAttribute(bi, 4)); g.setAttribute('bw', new THREE.BufferAttribute(bw, 4)); g.setAttribute('jaw', new THREE.BufferAttribute(jaw, 1)); rigid(g);
     const T = DATA.tex[o.tex ?? name]; this.bones = bones;
     this.mesh = new THREE.Mesh(g, paintMaterial({ set, map: T.tex, box: T.box, shadeSide: o.shadeSide, joins: o.joins, map2: o.clean && DATA.tex[o.clean].tex, back: o.back })); this.mesh.frustumCulled = false; this.u = this.mesh.material.uniforms;
-    if (o.mouth) this.u.mouth.value.set(...o.mouth);
+    if (o.mouth) this.u.mouth.value.set(...o.mouth); if (o.eyes) { this.u.eyeA.value.set(...o.eyes[0]); if (o.eyes[1]) this.u.eyeB.value.set(...o.eyes[1]); }
     set.st.add(this.mesh);
   }
   /** How thick he is at a point of the resting silhouette (0 outside it); smooth, and tapering to nothing at the outline. */
@@ -428,7 +437,7 @@ export class Rag {
   constructor(set, w = 30, h = 19) {
     this.NX = 20; this.NY = 14; this.w = w; this.h = h; this.set = set; const n = (this.NX + 1) * (this.NY + 1), g = new THREE.PlaneGeometry(2, 2, this.NX, this.NY); this.uv0 = g.attributes.position.array.slice(); this.n = n;
     const u = g.attributes.uv; for (let i = 0; i < n; i++) u.setXY(i, this.uv0[i * 3] * w, this.uv0[i * 3 + 1] * h);
-    rigid(g, row.rag); this.mesh = new THREE.Mesh(g, paintMaterial({ set, sheet: true, joins: set.joined })); this.mesh.frustumCulled = false; set.st.add(this.mesh); this.mesh.visible = false; this.lag = new Vector3(); this.last = new Vector3(); this.bunch = 0;
+    rigid(g, row.rag); this.mesh = new THREE.Mesh(g, paintMaterial({ set, joins: set.joined })); this.mesh.frustumCulled = false; set.st.add(this.mesh); this.mesh.visible = false; this.lag = new Vector3(); this.last = new Vector3(); this.bunch = this.pad = 0;
   }
   update(at, dt) {
     if (!this.mesh.visible) { this.last.copy(at); return; }
@@ -438,11 +447,13 @@ export class Rag {
       const a = this.uv0[i * 3], b = this.uv0[i * 3 + 1], r = Math.min(1.3, Math.hypot(a, b)), an = Math.atan2(b, a), e = 1 + .16 * s(an * 3 + 1) + .10 * s(an * 5 + tw), drag = r * r;
       const x = at.x + a * this.w * e - this.lag.x * drag, z = at.z + b * this.h * e - this.lag.z * drag;
       const fold = 1.7 * s(a * 7 + b * 3 + tw) + 1.2 * s(b * 9 - a * 4) + .8 * s(a * 13 + 2), hgt = 1.6 + Math.max(0, 9 * Math.exp(-r * r * 2.2) + fold * 1.5 * (1 - r * .45) + 1.5);
-      const fy = c.top(x, z) + hgt, bx = at.x + a * this.w * .36 * (1 + .2 * s(b * 5)) - this.lag.x * drag * .5, by = at.y + 5 - r * r * (20 - 5 * s(an * 3)) + fold, bz = at.z + b * this.h * .62;
+      const fy = c.top(x, z) + hgt, u = Math.max(Math.abs(a), Math.abs(b)), ca = Math.cos(an), sa = s(an), top = Math.min(1, u / .45), hang = Math.max(0, u - .45) / .55;
+      const R = 11 * s(top * PI / 2) * (1 - .5 * hang * hang) * (1 + .10 * s(an * 3 + 1 + u * 2) + .09 * s(an * 5 + u * 7)), hem = 9 + 1.6 * s(an * 2 + .6);   // held: gathered in the palm, a soft handful
+      const q = this.pad, bx = lerp(at.x + ca * R * 1.1, at.x + a * 21 * e, q) - this.lag.x * drag * (.35 + .3 * hang), by = lerp(at.y - 1 - 10 * (1 - Math.cos(top * PI / 2)) - hem * hang, at.y - 5 + b * 19 * e - 4 * drag, q), bz = lerp(at.z + sa * R, at.z - 3 + fold * .5, q);   // pad: spread under a hand on something upright
       P.setXYZ(i, lerp(x, bx, k), lerp(fy, by, k), lerp(z, bz, k));
     }
     P.needsUpdate = true; this.mesh.geometry.computeVertexNormals();
-    const N = this.mesh.geometry.attributes.normal; for (let i = 0; i < N.count; i++) if (N.getY(i) < 0) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i));
+    const N = this.mesh.geometry.attributes.normal; let up = 0; for (let i = 0; i < N.count; i++) up += N.getY(i) * Math.max(0, 1 - Math.hypot(this.uv0[i * 3], this.uv0[i * 3 + 1])); if (up < 0) for (let i = 0; i < N.count; i++) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i));   // one side is the outside, all over
   }
 }
 
