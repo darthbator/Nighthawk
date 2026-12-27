@@ -24,4 +24,6 @@ their painted outlines, so at rest they are the painting's own pixels.
 - `src/script.js` sets who talks to whom and for how long (no text is shown)
 - `src/sound.js` plays the street; `tools/build_sound.py` mixes it from CC0 recordings on freesound.org
   (438140, 438253, 438617, 480669, 675240, 675263 by craigsmith; 867051 by IENBA; 128124 by Framefive)
+- `tools/extend.py` paints the street and diner beyond the edges of the canvas, seen on the way in: every band runs on
+  along its own line with brushwork re-laid from elsewhere in the picture, nothing mirrored
 - `tools/` rebuilds the layers and figures; only needed if you change the cut-outs

@@ -3,6 +3,7 @@
 usage: python tools/build_layers.py <lama_fp32.onnx>   (see common.py for requirements)
 """
 from common import *
+import extend
 
 manifest = {'w': W, 'h': H, 'px': PX, 'py': PY, 'layers': {}}
 from concurrent.futures import ThreadPoolExecutor
@@ -44,36 +45,20 @@ back = lama(back, im, (1700, 660, 2212, 1172)); back = lama(back, im, (1300, 660
 
 # ------------------------------------------------------------------ extend past the frame
 yy, xx = np.mgrid[0:CH, 0:CW].astype(np.float32); X, Y = xx - PX, yy - PY
-VX, VY = -3130., 611.                  # vanishing point of the diner's long side
-def ext_diner(img):
-    """reflect about the right edge, but along the perspective lines"""
-    xs = np.where(X > W - 1, 2 * (W - 1) - X, X); ys = VY + (Y - VY) * (xs - VX) / (X - VX)
-    return cv2.remap(img, xs, ys, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
-
+# what lies past the frame is painted in extend.py
 opening = [(811,376),(840,371),(930,366),(1200,353),(1600,336),(2000,312),(2330,286),(2576,271),(2576,1092),(2330,1077),(2060,1053),(1800,1030),(1430,1001),(1160,977),(1000,968),(947,967),(870,959),(825,948),(811,940)]
-def along(x, x0, y0): return VY + (y0 - VY) * (x - VX) / (x0 - VX)
-op = opening[:7] + [(2576,271),(CW,along(CW,2576,271)),(CW,along(CW,2576,1092)),(2576,1092)] + opening[9:]
+right = lambda l: float(extend.Bands.run(l, np.array([CW - PX], np.float32))[0])
+op = opening[:7] + [(2576,271),(CW-PX,right([(2330,286),(2576,271)])),(CW-PX,right(extend.BULKHEAD[0])+6),(2576,1092)] + opening[9:]
 size = (CW, CH); off = (PX, PY)
-outer = [(853,112),(905,102),(1000,89),(1100,74),(1200,61),(1290,47),(1400,32),(1680,0),(2576,-104),(CW,-265),(CW,1690),(2576,1492),(2100,1406),(1600,1316),(1200,1235),(1000,1186),(830,1138),(806,1125),(805,1082),(813,1075),(813,1015),(804,1008),(803,975),(784,950),(790,938),(811,935),(811,376),(803,370),(803,318),(795,312),(792,270),(781,258),(783,240),(815,228),(855,220)]
+outer = [(853,112),(905,102),(1000,89),(1100,74),(1200,61),(1290,47)] + extend.CORNICE[0][2:] + [(CW-PX,right(extend.CORNICE[0])),(CW-PX,right(extend.BULKHEAD[4])),(2576,1519),(2300,1464),(2100,1424),(2000,1404),(1900,1385),(1600,1328),(1200,1235),(1000,1186),(830,1138),(806,1125),(805,1082),(813,1075),(813,1015),(804,1008),(803,975),(784,950),(790,938),(811,935),(811,376),(803,370),(803,318),(795,312),(792,270),(781,258),(783,240),(815,228),(855,220)]
 hull = poly(outer, size, off, .5); hole = poly(op, size, off, .5)
 mull = np.maximum(poly([(931,350),(950,350),(947,980),(926,980)], size, off, .5), poly([(2330,270),(2352,270),(2353,1100),(2328,1100)], size, off, .5))
-mull = np.maximum(mull, poly([(2799,240),(2819,240),(2820,1125),(2798,1125)], size, off, .5))
 shell_a = np.maximum(hull * (1 - hole), mull)
 
 nosig = src; sm = np.zeros((H, W), np.uint8); sm[1352:1396, 2340:2520] = 1; nosig = lama(src, sm, (2064, 894, 2576, 1406))
-sh = ext_diner(nosig)
-inside = (X >= 0) & (X < W) & (Y >= 0) & (Y < H); sh[inside] = src.reshape(-1, 3)
-# sign and fascia above the frame, bulkhead below it
-sign = np.array([62, 27, 18], np.float32); up = (Y < 0)
-tail = cv2.GaussianBlur(sh[PY:PY+3].mean(0)[None], (0, 0), 25)[0]
-g = np.random.default_rng(3).normal(0, 1, (CH, CW)).astype(np.float32); g = cv2.GaussianBlur(g, (0, 0), sigmaX=14, sigmaY=2) * 16
-f = np.clip(-Y / 60, 0, 1)[..., None]
-sh = np.where(up[..., None], tail[None] * (1 - f) + sign * f + g[..., None], sh)
-low = (Y >= H); dark = np.array([28, 35, 37], np.float32); f = np.clip((Y - H) / 90, 0, 1)[..., None]
-sh = np.where(low[..., None], sh * (1 - f) + (dark + g[..., None] * .6) * f, sh)
-sh = np.clip(sh, 0, 255).astype(np.float32)
+sh = extend.shell(nosig, hull); sh[(X >= 0) & (X < W) & (Y >= 0) & (Y < H)] = src.reshape(-1, 3)
+inside = (X >= 0) & (X < W) & (Y >= 0) & (Y < H)
 
-# mullion pixel at the reflected post comes from the real one
 save('shell', sh, shell_a)
 
 mullL = grow(mull[PY:PY+H, PX:PX+W], 3); bk = back
@@ -83,40 +68,26 @@ def pad_hole(img, r=34):
     """continue interior colour behind the shell so parallax never opens a gap"""
     a = hole[PY:PY+H, PX:PX+W]; idx = ndi.distance_transform_edt(a < .98, return_distances=False, return_indices=True)
     return np.where((a < .98)[..., None], img[idx[0], idx[1]], img)
-def crop_ext(img): return ext_diner(img)
 big = cv2.dilate((hole > .02).astype(np.uint8), np.ones((121, 121), np.uint8)).astype(np.float32); big[:, :PX + 811] = 0; big = np.maximum(big, hole)
 box = (PX + 805, PY + 150, CW, PY + 1200)
-save('interior', ext_diner(pad_hole(bk)), big, box)
-ca = ext_diner(counter); ca[:, :PX + 1130] = 0
-save('counter', ext_diner(pad_hole(cl)), ca * big, (PX + 1130, PY + 870, CW, PY + 1200))
+def widen(img):
+    """the room carries on past the frame; behind the shell its edge colours carry on up and down"""
+    o = extend.inside_diner(img); p = np.zeros((CH, CW, 3), np.float32); p[PY:PY+H, PX:PX+W] = pad_hole(img); m = hole > .98; idx = ndi.distance_transform_edt(~m, return_distances=False, return_indices=True); q = o[idx[0], idx[1]]
+    p[:, PX+W:] = np.where(m[:, PX+W:, None], o[:, PX+W:], q[:, PX+W:]); p[PY+H:] = q[PY+H:]; p[:PY] = q[:PY]; return p
+save('interior', widen(bk), big, box)
+ca = np.zeros((CH, CW), np.float32); ca[PY:PY+H, PX:PX+W] = counter; lip = 940 + .0445 * (X - 2576); ca[:, PX+W:] = np.clip(Y - lip + .5, 0, 1)[:, PX+W:]; ca[PY+H:] = 1; ca[:, :PX + 1130] = 0
+save('counter', widen(cl), ca * big, (PX + 1130, PY + 870, CW, PY + 1200))
 
 # ------------------------------------------------------------------ street: everything behind the diner
 hm = grow(hull, 7); hin = hm[PY:PY+H, PX:PX+W]
 fl = lama(nosig, hin, (0, 0, W, H), 0)
 for y in (0, 200, 420, 700, 894): fl = lama(fl, (hin * (xx[:H, :W] < 1000)).astype(np.uint8), (560, y, 1072, y + 512), 0)
-# left: reflected, sheared so that kerb and pavement keep falling away; top: next storey is a reflection; right half of the top is night sky
-ax = np.maximum(-X, 0); t = np.clip((Y - 915) / 335, 0, 1); m = -.15 * t * t * (3 - 2 * t)
-sky = np.array([24, 32, 34], np.float32) + g[..., None] * .5
-a = np.zeros((H, W), np.float32); a[:300, 1286:] = 1; a = (a * hin)[..., None]; fl = fl * (1 - a) + sky[PY:PY+H, PX:PX+W] * a; fl[:14, 1290:1700] = fl[14:28, 1290:1700]
-ys = np.abs(Y + 2 * m * ax)
-ys = np.where(ys > H - 1, 2 * (H - 1) - ys, ys)
-xs = np.where((X > 790) & (X < 1290) & (Y < 0), X - 681, np.minimum(np.abs(X), W - 1))      # three window bays over
-st = cv2.remap(fl, xs, ys, cv2.INTER_LINEAR)
-sky = np.array([24, 32, 34], np.float32) + g[..., None] * .5
-a = (np.clip((X - 1286) / 6, 0, 1) * (Y < 0))[..., None]; st = st * (1 - a) + sky * a
-# pavement below the frame
-last = cv2.GaussianBlur(fl[1360:1400].mean(0)[None], (0, 0), 60)[0]; last[1650:] = last[1650]
-lc = last[np.clip(np.abs(X[0]), 0, W - 1).astype(int)][None]
-g2 = cv2.GaussianBlur(np.random.default_rng(9).normal(0, 1, (CH, CW)).astype(np.float32), (0, 0), sigmaX=60, sigmaY=9) * 130
-fade = np.clip(1 - (Y - H) / 900, .5, 1)[..., None]; pave = lc * fade + g2[..., None] * np.array([.8, 1, .9], np.float32)
-foot = np.interp(X[0], [800, 1600, 2100, 2576, CW], [1125, 1316, 1406, 1492, 1690])[None]
-pave = pave * (1 - .72 * np.exp(-np.maximum(Y - foot, 0) / 13))[..., None]                      # the diner's own shade
-under_ = np.where((hm[..., None] > 0) & (Y[..., None] > 1240) & (Y[..., None] < H) & (X[..., None] < W) & (X[..., None] > 1650), pave, np.where(Y[..., None] >= H, np.where((Y[..., None] < H + 60) & (X[..., None] < 2060), st * (1 - np.clip((Y - H) / 60, 0, 1))[..., None] + pave * np.clip((Y - H) / 60, 0, 1)[..., None], pave), st))
-st = under_
-b = np.zeros((CH, CW), np.uint8); b[PY-390:PY+300, PX-88:PX-20] = 1      # split the doubled window at the left seam
-st = lama(st, b, (PX-330, PY-400, PX+182, PY+112)); st = lama(st, b, (PX-330, PY-150, PX+182, PY+362))
-st[inside & (hm == 0) & ((Y > 14) | (X < 1290))] = nosig[(hin == 0) & ((yy[:H, :W] > 14) | (xx[:H, :W] < 1290))]
-st = grain(st, hm)
+st = extend.street(fl, nosig, hin, hull)
+k = (hin == 0) & ((yy[:H, :W] > 14) | (xx[:H, :W] < 1286)); st[PY:PY+H, PX:PX+W][k] = nosig[k]      # the frayed top edge of the night sky is left out
+def heal(im, a, b):
+    """carry the paint smoothly across the frayed rows a..b-1"""
+    p, q = im[a-3:a].mean(0), im[b:b+2].mean(0); t = (np.arange(a, b) - a + 1)[:, None, None] / (b - a + 1); im[a:b] = p * (1 - t) + q * t
+heal(st[:, PX:PX+1290], PY, PY + 5); heal(st[:, PX:PX+2000], PY + H - 4, PY + H); heal(st[PY:PY+H].transpose(1, 0, 2), PX, PX + 5)
 save('street', st)
 # the few pixels of street touching the diner, as painted; shown only once the camera has landed
 save('seam', nosig, cv2.GaussianBlur(grow(hull, 10)[PY:PY+H, PX:PX+W].astype(np.float32), (0, 0), 1), (770, 0, W, H))

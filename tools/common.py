@@ -15,8 +15,8 @@ OUT = os.path.join(ROOT, 'public', 'layers')
 src = np.array(Image.open(os.path.join(ROOT, 'assets-src', 'nighthawks.png')).convert('RGB')).astype(np.float32)
 H, W = src.shape[:2]
 src[:, :4] = src[:, 4:5]; src[:, -4:] = src[:, -5:-4]; src[:4] = src[4:5]; src[-4:] = src[-5:-4]      # frayed canvas edge
-PX, PY = 700, 400                      # how far the canvas extends past the frame
-CW, CH = W + 2 * PX, H + 2 * PY
+PX, PR, PY = 1060, 450, 400            # how far the canvas extends past the frame: left, right, top and bottom (4096 wide is all some phones can hold)
+CW, CH = W + PX + PR, H + 2 * PY
 CACHE = os.path.join(tempfile.gettempdir(), 'nighthawk-lama'); os.makedirs(CACHE, exist_ok=True)   # reruns skip unchanged fills
 opts = ort.SessionOptions(); opts.intra_op_num_threads = max(2, (os.cpu_count() or 4) // 2)
 _sess = None
