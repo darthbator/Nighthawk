@@ -3,6 +3,7 @@ import { clamp, lerp, sstep, ease, noise, clock, rand, to, wait, during } from '
 import { depth, Puppet } from './stage.js';
 import { V, UP, ZED, Set3, Counter, Bone, Body, Arm, Prop, Rag, Shadows, lathe, wire, facing } from './rig.js';
 import { Face, Reach, Spring, life, handover, spin, turned } from './actor.js';
+import { cue, STEPS, side } from './cue.js';
 
 const HX = 2235, SLOPE = .0436, PI = Math.PI;
 // how a left hand holds something upright, seen from the thing itself; and a right hand
@@ -52,6 +53,7 @@ export class Jerk {
     const f = this.f, L = life.k; f.step(dt); const v = this.x - (this.px ?? this.x), dy = this.hy - (this.py ?? this.hy); this.px = this.x; this.py = this.hy;
     const gait = clamp((Math.abs(v) / Math.max(dt, .001)) / 120 + Math.abs(dy / Math.max(dt, .001)) / 5 * .55); this.gait = lerp(this.gait ?? 0, gait, 1 - Math.exp(-dt * 9)); this.phase += Math.abs(v) * .046 + Math.abs(dy) * 2;
     this.bob = Math.abs(Math.sin(this.phase)) * 5 * this.gait; const sw = Math.sin(this.phase) * this.gait, u = this.up;
+    const foot = Math.floor(this.phase / PI); if (foot !== this.foot) { if (this.gait > .25) cue.one(STEPS, .30 * this.gait, side(HX + this.x)); this.foot = foot; }
     this.sway.t = -v / Math.max(dt, .004) * .00022; const acc = this.sway.step(dt);
     this.root.off.set(this.x, -this.y0() + this.bob - this.dip, 0); this.root.update();
     this.hip.rot.set(0, this.hy, -.40 * u + this.lean * .18 + acc * .4 + sw * .012); this.hip.update();
@@ -120,7 +122,7 @@ export class Jerk {
     const over = facing([-.78, -.30, .42], [-.42, -.05, -.90]), top = () => new Vector3(gx, gy + 4, gz), hi = () => new Vector3(gx + 4, gy + 48, gz - 16), by = () => new Vector3(gx + 16, gy + 16, gz + 20), rim = { grip: [.56, .10, -.25], pose: 'cup', pole: [.6, -.15, .5], firm: .5 };
     this.f.look(.10, .16); to(this, { up: .30, twist: .30, lean: .25 }, .8, ease.soft); this.gq.identity();
     await this.N.go({ pos: () => V(1992, 856 + this.y0(), 112), q: over, ...rim, pose: 'relax' }, .95, { arc: [-14, 16, 0] }); await this.N.go({ pos: by, q: over, ...rim, pose: 'open' }, .6, { arc: [0, 10, 0] }); await this.N.go({ pos: top, q: over, ...rim }, .42);
-    this.holdN = 'glass'; this.glass.show(true); this.tumbler.mesh.visible = false; await wait(.12);
+    this.holdN = 'glass'; this.glass.show(true); this.tumbler.mesh.visible = false; cue('glass', .12, side(1930)); await wait(.12);
     await this.N.go({ pos: hi, q: over, ...rim }, .5); this.rag.bunch = 1; this.ragHand = 'far'; const held = () => this.arm(112, 40, -42), low = rim.grip;
     to(this, { up: .95, twist: .05, lean: 0 }, .9, ease.soft); this.f.look(.10, .10); const step = this.walk(Y);
     await this.N.go({ pos: held, q: facing([-.70, .20, .25], [-.3, .1, -.95]), grip: low, pose: 'cup', pole: [.7, -.8, .3] }, .95, { arc: [0, 14, 0] }); await step;
@@ -133,7 +135,7 @@ export class Jerk {
     // and back exactly where it was
     this.f.look(.10, .16); const q0 = this.gq.clone(); during(.6, k => { this.gq.copy(q0).slerp(new Quaternion(), ease.io(k)); }); const bk = this.walk(X);
     to(this, { up: .30, twist: .30, lean: .25 }, .95, ease.soft); await this.N.go({ pos: hi, q: over, ...rim }, .95); await bk; this.gq.identity(); await this.N.go({ pos: top, q: over, ...rim }, .42);
-    this.holdN = null; this.glass.show(false); this.tumbler.mesh.visible = true; await this.N.go({ pos: by, q: over, ...rim, pose: 'open' }, .36); this.f.look(0, 0); to(this, { up: .8, twist: 0, lean: 0 }, 1.1, ease.soft); await this.N.go({ pos: () => this.arm(118, 62, 14), auto: 1, q: over, grip: 'wrist', pose: 'relax', pole: [.7, -.7, .2], firm: 1.2 }, .8);
+    this.holdN = null; this.glass.show(false); this.tumbler.mesh.visible = true; cue('glass', .24, side(1930)); await this.N.go({ pos: by, q: over, ...rim, pose: 'open' }, .36); this.f.look(0, 0); to(this, { up: .8, twist: 0, lean: 0 }, 1.1, ease.soft); await this.N.go({ pos: () => this.arm(118, 62, 14), auto: 1, q: over, grip: 'wrist', pose: 'relax', pole: [.7, -.7, .2], firm: 1.2 }, .8);
     this.hang(); await to(this, { up: .8, twist: 0, lean: 0 }, .8, ease.soft); await this.walk(0); await this.settle();
   }
   // ------------------------------------------------ between customers
@@ -178,7 +180,7 @@ export class Jerk {
     const w = wait(.3).then(() => this.walk(-188)); await this.face(true); await w; this.f.look(0, .10);
     const T = V(2212, 822, 0), under = () => new Vector3(2178, -853, 6); to(this, { open: 1 }, .45); await this.N.go({ pos: under, ...this.potHold() }, .55);
     const tap = V(2221, 794, 34); await this.R.go({ pos: () => tap, q: facing([.75, .35, -.45], [.2, -.9, -.35]), grip: 'tips', pose: 'pinch', pole: [-.55, -.8, .1] }, .85, { arc: [0, 6, 6] });
-    to(tap, { y: tap.y - 4, x: tap.x - 3 }, .2); this.from = () => T.clone().setZ(6); this.to_ = () => new Vector3(2212, -842, 6); await to(this, { flow: 1.2 }, .15); await wait(1.35); to(tap, { y: tap.y + 4, x: tap.x + 3 }, .2); await to(this, { flow: 0 }, .2); await wait(.2);
+    to(tap, { y: tap.y - 4, x: tap.x - 3 }, .2); this.from = () => T.clone().setZ(6); this.to_ = () => new Vector3(2212, -842, 6); cue('pour', .26, side(2212), { rate: 1.12, length: 1.9, fade: .3 }); await to(this, { flow: 1.2 }, .15); await wait(1.35); to(tap, { y: tap.y + 4, x: tap.x + 3 }, .2); await to(this, { flow: 0 }, .2); await wait(.2);
     to(this, { open: 0 }, .35); this.hang(2); await this.N.go({ pos: this.potAt, ...this.potHold() }, .5);
     // down the counter to whoever is waiting
     const go = this.face(false); await wait(1.5); const wk = this.walk(x); await go; await wk;
@@ -190,12 +192,12 @@ export class Jerk {
     const tip = new Vector3(-65, 18, 0), aim = new Vector3(), spout = a => mug.clone().add(new Vector3(1, 21, 0)).sub(tip.clone().applyAxisAngle(ZED, a)); const p0 = over.clone();
     await during(.85, q => { const e = ease.soft(q); this.tilt = .62 * e; aim.copy(spout(this.tilt)); over.copy(p0).lerp(aim, e); });
     this.from = () => this.N.at.clone().add(tip.clone().applyQuaternion(this.potQ)); this.to_ = () => mug.clone().setY(mug.y - deep);
-    await to(this, { flow: 1 }, .12); await during(1.7, q => { this.tilt = .62 + .13 * q; over.copy(spout(this.tilt)); k(q); }); await to(this, { flow: 0 }, .12);
+    cue('pour', .40, side(mug.x), { rate: 1, length: 2, fade: .3 }); await to(this, { flow: 1 }, .12); await during(1.7, q => { this.tilt = .62 + .13 * q; over.copy(spout(this.tilt)); k(q); }); await to(this, { flow: 0 }, .12);
     const p1 = over.clone(), a1 = this.tilt; await during(.75, q => { const e = ease.soft(q); this.tilt = a1 * (1 - e); over.copy(p1).lerp(new Vector3().copy(mug).add(new Vector3(74, 30, 0)), e); });
     this.f.look(-.02, .02); this.f.nod(.1); to(this, { up: 1, lean: 0, twist: 0 }, 1.15, ease.soft); await this.N.go({ pos: this.potAt, ...this.potHold() }, 1.15);
   }
   async back() {
     const t = this.face(true); await wait(1.5); await Promise.all([t, this.walk(0)]); await this.face(false);
-    to(this, { up: .35, twist: .1 }, .6, ease.soft); await this.N.go({ pos: () => V(2100 + this.x, 968 + this.y0(), 54), ...this.potHold(.04) }, .65); this.holdN = null; this.pot.show(false); this.lid.show(false); await this.settle(); this.busy = false;
+    to(this, { up: .35, twist: .1 }, .6, ease.soft); await this.N.go({ pos: () => V(2100 + this.x, 968 + this.y0(), 54), ...this.potHold(.04) }, .65); this.holdN = null; this.pot.show(false); this.lid.show(false); cue('cup2', .30, side(2110), { rate: .8 }); await this.settle(); this.busy = false;
   }
 }

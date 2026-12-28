@@ -3,6 +3,7 @@ import { Easel, Puppet, depth } from './stage.js';
 import { V, Set3, Counter, Bone, Body, Shadows } from './rig.js';
 import { Face, Spring, life } from './actor.js';
 import * as paint from './paint.js';
+import { cue, side } from './cue.js';
 
 const PI = Math.PI, band = (a, b, c, d, v) => sstep(a, b, v) * (1 - sstep(c, d, v));
 // where each of them has to turn to see the others: [yaw, pitch]
@@ -60,10 +61,10 @@ export class Couple {
   async drag() {
     this.busy = true; this.look('man', 'hand'); to(this, { lean: .4 }, .9);
     to(this, { wrist: .22 }, .45); await wait(.12); await to(this, { fore: 1.13 }, 1.05, ease.soft); // elbow stays planted
-    to(this, { wrist: .02 }, .3); await to(this, { drawn: 1 }, .35); await wait(.75); to(this, { drawn: 0 }, .5);
+    to(this, { wrist: .02 }, .3); cue('inhale', .10, side(1815)); await to(this, { drawn: 1 }, .35); await wait(.75); to(this, { drawn: 0 }, .5);
     to(this, { wrist: -.25 }, .5); to(this, { lean: 0 }, 1.2); this.look('man', Math.random() < .5 ? 'out' : 'rest');
     const down = to(this, { fore: .34 }, 1.0, ease.soft);
-    await wait(.55); await during(1.3, () => { const h = this.mb.head.at(V(1822, 757, 40)); this.smoke.emit(h.x + rand(-1, 2), -h.y, { vx: rand(10, 34), vy: rand(-9, 5), a: .05, life: rand(3, 5), r0: 2, r1: 24 }); }); await down;
+    await wait(.55); cue('exhale', .11, side(1815)); await during(1.3, () => { const h = this.mb.head.at(V(1822, 757, 40)); this.smoke.emit(h.x + rand(-1, 2), -h.y, { vx: rand(10, 34), vy: rand(-9, 5), a: .05, life: rand(3, 5), r0: 2, r1: 24 }); }); await down;
     for (let i = 0; i < 2; i++) { await to(this, { wrist: .08 }, .1); await to(this, { wrist: -.16 }, .12); } // ash
     await wait(.25); to(this, { wrist: 0 }, .7); await to(this, { fore: 0 }, .8, ease.soft); this.busy = false;
   }
