@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { W, H, F } from './stage.js';
+import { W, H, F, AIR } from './stage.js';
 import { clamp, lerp, sstep, clock } from './clock.js';
 
 // Figures live in a right-handed space measured in painting pixels: x right, y UP, z toward us.
@@ -61,7 +61,7 @@ void main(){
   gl_Position = projectionMatrix * modelViewMatrix * vec4((p.x - ${(W / 2).toFixed(1)}) / ${F.toFixed(1)} * d, (p.y + ${(H / 2).toFixed(1)}) / ${F.toFixed(1)} * d, -d, 1.);
 }`;
 const frag = `
-uniform sampler2D map, ramp, noise; uniform vec4 box; uniform vec3 light; uniform float alpha, painted, wet, sheet; uniform vec4 plane; uniform vec2 ledge; uniform vec4 mouth; uniform float gape, shadeSide; uniform sampler2D body, swatch; uniform vec2 res; uniform vec4 limb[6]; uniform float limbK, back, imprint; varying vec2 vRest; uniform float joins, sleeve, swatchK, clean, zout; uniform sampler2D map2; uniform vec4 eyeA, eyeB; uniform float lid; uniform vec3 fire; uniform float fireK;
+uniform sampler2D map, ramp, noise; uniform vec4 box; uniform vec3 light; uniform float alpha, painted, wet, sheet; uniform vec4 plane; uniform vec2 ledge; uniform vec4 mouth; uniform float gape, shadeSide; uniform sampler2D body, swatch; uniform vec2 res; uniform vec4 limb[6]; uniform float limbK, back, imprint; varying vec2 vRest; uniform float joins, sleeve, swatchK, clean, zout; uniform sampler2D map2; uniform vec4 eyeA, eyeB; uniform float lid; uniform vec3 fire; uniform float fireK; uniform vec4 uPass;
 varying vec3 vN0, vN, vR, vP; varying vec2 vU; flat varying float vT;
 float shadeBy(vec4 a, vec4 b, float skip){           // soft occlusion from one length of sleeve
   vec3 pa = vP - a.xyz, ba = b.xyz - a.xyz; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.), d = length(pa - ba * h) - mix(a.w, b.w, h);
@@ -120,6 +120,7 @@ void main(){
   if (imprint > 0. && painted < .5) c = mix(c, texture2D(map, (vRest - box.xy) / (box.zw - box.xy)).rgb, imprint * (sleeve > .5 ? 1. - smoothstep(66., 92., vU.x) : 1.));   // still wearing Hopper's paint
   c = mix(c, under, sewn * (1. - imprint));                              // at the shoulder it takes its colour from the jacket underneath
   if (fireK > 0.) { vec3 d = fire - vP; float r2 = dot(d, d); c += c * vec3(5., 2.4, .8) * fireK * max(0., dot(n, normalize(d)) * .7 + .3) * exp(-r2 / 1500.); }
+  if (uPass.w > 0.) { vec3 l = normalize(vec3(uPass.x - vP.x, -uPass.y - vP.y, uPass.z)); float d = abs(uPass.x - vP.x), k = clamp(dot(n, l) * .8 + .2, 0., 1.); k = k * k * exp(-d / 520.) * uPass.w; c = 1. - (1. - c) * exp(-(c * 1.5 + .05) * vec3(1., .86, .58) * k); }      // a car going by
   gl_FragColor = zout > .5 ? vec4(c, vP.z + 100.) : vec4(c, 1.) * alpha * join;
 }`;
 
@@ -128,7 +129,7 @@ export function paintMaterial(o) {
     map: { value: o.map ?? null }, ramp: { value: rampTex }, noise: { value: noiseTex }, box: { value: new THREE.Vector4(...(o.box ?? [0, 0, 1, 1])) },
     light: { value: o.set.light }, plane: { value: o.onCounter ? o.set.plane : new THREE.Vector4() }, ledge: { value: o.set.ledge }, d0: { value: o.set.d }, alpha: { value: 1 }, painted: { value: o.map ? 1 : 0 }, wet: { value: o.wet ? 1 : 0 }, sheet: { value: o.sheet ? 1 : 0 },
     mouth: { value: new THREE.Vector4() }, gape: { value: 0 }, shadeSide: { value: o.shadeSide ?? .1 }, jawY: { value: 0 }, B: { value: Array.from({ length: NB }, () => new Matrix4()) }, fire: o.set.fire, fireK: o.set.fireK,
-    body: o.set.zmap, res: o.set.res, joins: { value: o.joins ? 1 : 0 }, sleeve: { value: o.sleeve ? 1 : 0 }, swatch: { value: o.swatch ?? noiseTex }, swatchK: { value: o.swatch ? o.swatch.image.width : 0 }, clean: { value: 0 }, limb: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 9999, 0, 0)) }, limbK: { value: 0 }, back: { value: o.back ? 1 : 0 }, imprint: { value: 0 }, zout: { value: 0 }, eyeA: { value: new THREE.Vector4() }, eyeB: { value: new THREE.Vector4() }, lid: { value: 0 }, map2: { value: o.map2 ?? o.map ?? null },
+    body: o.set.zmap, res: o.set.res, joins: { value: o.joins ? 1 : 0 }, sleeve: { value: o.sleeve ? 1 : 0 }, swatch: { value: o.swatch ?? noiseTex }, swatchK: { value: o.swatch ? o.swatch.image.width : 0 }, clean: { value: 0 }, limb: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 9999, 0, 0)) }, limbK: { value: 0 }, back: { value: o.back ? 1 : 0 }, imprint: { value: 0 }, zout: { value: 0 }, uPass: AIR.uPass, eyeA: { value: new THREE.Vector4() }, eyeB: { value: new THREE.Vector4() }, lid: { value: 0 }, map2: { value: o.map2 ?? o.map ?? null },
   };
   return new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag, uniforms: u, side: THREE.DoubleSide, transparent: true, depthTest: true, depthWrite: true,

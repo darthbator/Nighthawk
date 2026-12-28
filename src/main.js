@@ -12,12 +12,12 @@ import { Night, COST } from './night.js';
 import { Look } from './look.js';
 
 const $ = s => document.querySelector(s), q = new URLSearchParams(location.search);
-const st = new Stage($('#frame')), [L, figs] = await Promise.all([loadLayers(st.gl), loadFigures()]);
+const st = new Stage($('#frame')), [L, figs, carPic, lodgerPic] = await Promise.all([loadLayers(st.gl), loadFigures(), loadPicture(st.gl, 'car'), loadPicture(st.gl, 'lodger')]);
 
 // back to front
 const streetPlate = st.add(plate(L.street.tex, L.street.box, depth.street, 700, 1));
-const seam = st.add(plate(L.seam.tex, L.seam.box, depth.street)), ear = { toll: n => sound?.toll(n), far: (n, g, p) => sound?.far(n, g, p), car: (d, w) => sound?.car(d, w) }, night = new Night(st, ear), look = new Look(st); let sound = null;
-st.add(plate(L.interior.tex, L.interior.box, depth.interior, 0, 3));
+const seam = st.add(plate(L.seam.tex, L.seam.box, depth.street)), ear = { toll: n => sound?.toll(n), far: (n, g, p) => sound?.far(n, g, p), car: (d, w) => sound?.car(d, w) }, night = new Night(st, ear, { car: carPic, lodger: lodgerPic, room: L.interior }), look = new Look(st); let sound = null;
+st.add(plate(L.interior.tex, L.interior.box, depth.interior, 0, 3)); night.within();
 const pair = new Couple(st, figs);
 st.add(plate(L.counter.tex, L.counter.box, depth.counter, 0, 3));
 const jerk = new Jerk(st, figs), you = new You(st, figs);

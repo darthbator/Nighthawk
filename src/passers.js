@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Easel, material, unproject, W, H, F } from './stage.js';
 import { clamp, lerp, sstep, noise, clock, rand, ease, to, wait, during } from './clock.js';
+import * as air from './paint.js';
 
 const PI = Math.PI, TAU = PI * 2;
 // ---------------------------------------------------------------- one loaded brush for everything drawn here
@@ -22,78 +23,64 @@ const spline = (p, n = 6) => { const o = []; for (let i = 0; i < p.length - 1; i
 /** two bones from a to b; bend says which way the joint goes */
 function joint(a, b, l1, l2, bend) { const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.min(Math.hypot(dx, dy), l1 + l2 - .01), k = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - k * k)) * bend, ux = dx / (d || 1), uy = dy / (d || 1); return [a[0] + ux * k - uy * h, a[1] + uy * k + ux * h]; }
 
-// ---------------------------------------------------------------- a car, going by between them and the shops
-function sedan() {
-  const w = 1100, h = 430, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.translate(60, 40);
-  const body = () => { x.beginPath(); x.moveTo(22, 268); x.bezierCurveTo(18, 236, 34, 196, 84, 160); x.bezierCurveTo(150, 112, 210, 66, 330, 50); x.bezierCurveTo(410, 41, 500, 44, 556, 60); x.bezierCurveTo(598, 74, 628, 104, 650, 136); x.bezierCurveTo(740, 138, 850, 146, 900, 176); x.bezierCurveTo(930, 196, 938, 236, 936, 276); x.lineTo(930, 300); x.lineTo(30, 300); x.closePath(); };
-  { x.save(); x.translate(480, 336); x.scale(520, 26); const q = x.createRadialGradient(0, 0, .55, 0, 0, 1); q.addColorStop(0, 'rgba(6,10,10,.72)'); q.addColorStop(1, 'rgba(6,10,10,0)'); x.fillStyle = q; x.fillRect(-1, -1, 2, 2); x.restore(); }
-  const g = x.createLinearGradient(0, 40, 0, 300); g.addColorStop(0, '#3b4a4a'); g.addColorStop(.30, '#1d2729'); g.addColorStop(.48, '#33413f'); g.addColorStop(.56, '#151c1e'); g.addColorStop(1, '#0c1112'); x.fillStyle = g; body(); x.fill();
-  x.save(); body(); x.clip();
-  x.strokeStyle = 'rgba(150,176,150,.30)'; x.lineWidth = 5; x.beginPath(); x.moveTo(90, 160); x.bezierCurveTo(200, 78, 300, 52, 430, 50); x.bezierCurveTo(540, 50, 600, 82, 642, 138); x.stroke(); x.strokeStyle = 'rgba(176,196,160,.34)'; x.lineWidth = 3; x.beginPath(); x.moveTo(60, 196); x.bezierCurveTo(260, 176, 560, 168, 900, 184); x.stroke(); x.restore();
-  // glass: two side lights, a sliver of windscreen, someone at the wheel
-  const pane = p => { x.beginPath(); p.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.fill(); }; x.lineJoin = 'round'; x.fillStyle = '#22333a'; pane([[232, 140], [262, 98], [330, 76], [392, 72], [392, 144]]); pane([[408, 72], [500, 74], [548, 90], [586, 142], [408, 144]]); pane([[576, 92], [592, 100], [622, 138], [604, 141]]);
-  x.save(); x.beginPath(); x.rect(408, 60, 180, 84); x.clip(); x.fillStyle = '#0c1315'; x.beginPath(); x.ellipse(486, 116, 13, 17, .12, 0, TAU); x.fill(); x.beginPath(); x.ellipse(486, 105, 18, 3.4, .06, 0, TAU); x.fill(); x.beginPath(); x.moveTo(470, 104); x.quadraticCurveTo(472, 86, 485, 88); x.quadraticCurveTo(497, 87, 498, 104); x.fill(); x.beginPath(); x.moveTo(446, 150); x.quadraticCurveTo(450, 130, 478, 128); x.quadraticCurveTo(508, 130, 516, 150); x.fill(); x.strokeStyle = '#0c1315'; x.lineWidth = 7; x.beginPath(); x.moveTo(504, 140); x.lineTo(540, 134); x.stroke(); x.restore();
-  // wings
-  for (const [cx, a, b, y] of [[196, 128, 96, 214], [772, 150, 92, 206]]) { const q = x.createLinearGradient(0, y - 50, 0, 310); q.addColorStop(0, '#465553'); q.addColorStop(.25, '#222d2e'); q.addColorStop(1, '#0a0e0f'); x.fillStyle = q; x.beginPath(); x.ellipse(cx, y + b, a, b, 0, PI, 0); x.lineTo(cx + a, 302); x.lineTo(cx - a, 302); x.closePath(); x.fill(); x.strokeStyle = 'rgba(168,190,158,.36)'; x.lineWidth = 3; x.beginPath(); x.ellipse(cx, y + b + 2, a - 4, b - 4, 0, PI * 1.08, PI * 1.8); x.stroke(); }
-  for (const cx of [200, 766]) { x.fillStyle = '#060909'; x.beginPath(); x.arc(cx, 290, 53, 0, TAU); x.fill(); x.fillStyle = '#28322f'; x.beginPath(); x.arc(cx, 290, 30, 0, TAU); x.fill(); x.fillStyle = '#76897b'; x.beginPath(); x.arc(cx, 290, 14, 0, TAU); x.fill(); x.strokeStyle = 'rgba(190,196,164,.35)'; x.lineWidth = 3; x.beginPath(); x.arc(cx, 290, 40, 0, TAU); x.stroke(); }
-  x.strokeStyle = '#7f9280'; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.moveTo(908, 292); x.lineTo(956, 290); x.moveTo(4, 288); x.lineTo(50, 292); x.stroke(); x.lineWidth = 2; x.strokeStyle = 'rgba(170,186,150,.5)'; x.beginPath(); x.moveTo(330, 206); x.lineTo(630, 204); x.moveTo(400, 72); x.lineTo(400, 292); x.moveTo(608, 142); x.lineTo(602, 292); x.stroke();
-  x.fillStyle = '#f6e7b0'; x.beginPath(); x.ellipse(912, 214, 10, 17, 0, 0, TAU); x.fill(); x.fillStyle = '#b5301c'; x.beginPath(); x.ellipse(42, 226, 8, 13, 0, 0, TAU); x.fill();
-  paintOver(x, -60, -40, w, h, .75);
-  // it is moving: smear it along the road
-  const o = document.createElement('canvas'); o.width = w; o.height = h; const y = o.getContext('2d'); for (let i = 0; i < 9; i++) { y.globalAlpha = 1 / (i + 1); y.drawImage(c, (i - 4) * 2.1, 0); } return o;
-}
+// ---------------------------------------------------------------- a car, going by between them and the shops (painted by tools/build_passers.py)
+const CW = 1010, CH = 395, LAMP = [388, 232], TAIL = [-410, 244], HUBS = [[-265, 305], [258, 305]];
 export class Car {
-  constructor(st) {
-    this.tex = new THREE.CanvasTexture(sedan()); Object.assign(this.tex, { flipY: false, premultiplyAlpha: true, colorSpace: THREE.NoColorSpace }); const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); g.setAttribute('auv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2)); g.setIndex([0, 2, 1, 1, 2, 3]); this.mesh = new THREE.Mesh(g, material(this.tex, [0, 0, 1, 1], { premul: true })); this.mesh.frustumCulled = false; this.mesh.visible = false; st.add(this);
-    this.halo = st.add(new Easel([-420, 560, 900, 1130], 19.9, .5)); this.x = 0; this.on = false;
+  constructor(st, tex, room) {
+    this.meshes = [0, 1].map(k => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(18), 3)); g.setAttribute('auv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, .74, 1, .74, 0, 1, 1, 1]), 2)); g.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]); const m = new THREE.Mesh(g, material(tex, [0, 0, 1, 1], k ? { kind: 6, map2: room.tex, box2: room.box } : {})); m.frustumCulled = false; m.visible = false; return m; });
+    st.add(this.meshes[0]); this.air = st.add(new Easel([-420, 560, 900, 1130], 19.9, .75)); this.smoke = new air.Smoke(); Object.assign(this, { x: 0, dir: 1, on: false, bob: 0, pitch: 0, brake: 0, v: 0, roll: 0, acc: 0, wet: 0 });
   }
-  /** x: middle of the car; dir: 1 going right */
-  place(x, dir) {
-    const w = 1010, h = 395, y = 1046, a = this.mesh.geometry.attributes.position, L = x - w / 2 * dir, R = x + w / 2 * dir; unproject(L, y - h * .86, 20, a.array, 0); unproject(R, y - h * .86, 20, a.array, 3); unproject(L, y + h * .14, 20, a.array, 6); unproject(R, y + h * .14, 20, a.array, 9); a.needsUpdate = true; this.x = x; this.dir = dir; this.lamp = x + dir * 389; this.tail = x - dir * 411;
-  }
-  update(k) {
-    this.mesh.visible = this.on; this.halo.paint(this.on && k > .01, c => {
-      const f = c.createRadialGradient(this.lamp, 939, 0, this.lamp, 939, 150); f.addColorStop(0, `rgba(255,240,196,${.9 * k})`); f.addColorStop(.09, `rgba(255,226,160,${.5 * k})`); f.addColorStop(.4, `rgba(240,196,120,${.13 * k})`); f.addColorStop(1, 'rgba(220,170,90,0)'); c.fillStyle = f; c.fillRect(this.lamp - 160, 779, 320, 320);
-      const r = c.createRadialGradient(this.tail, 950, 0, this.tail, 950, 60); r.addColorStop(0, `rgba(230,60,30,${.6 * k})`); r.addColorStop(1, 'rgba(180,30,10,0)'); c.fillStyle = r; c.fillRect(this.tail - 60, 890, 120, 120);
+  /** the same car once more, for the window at the back of the diner */
+  behind(st) { st.add(this.meshes[1]); }
+  place(x, dir) { this.x = x; this.dir = dir; this.top = 1053 - CH * .898; this.lamp = x + dir * LAMP[0]; this.lampY = this.top + LAMP[1] + this.bob - this.pitch; this.tail = x + dir * TAIL[0]; }
+  update(dt, k) {
+    for (const m of this.meshes) m.visible = this.on; const live = this.on || this.smoke.p.length > 0;
+    if (this.on) {
+      const { x, dir, top, bob, pitch } = this, L = x - CW / 2 * dir, R = x + CW / 2 * dir, y1 = top + CH * .74;       // it rides on its springs: the wheels stay down, the rest rocks
+      this.meshes.forEach((m, i) => { const a = m.geometry.attributes.position, d = i ? 21 : 20; unproject(L, top + bob + pitch, d, a.array, 0); unproject(R, top + bob - pitch, d, a.array, 3); unproject(L, y1 + bob * .8 + pitch * .8, d, a.array, 6); unproject(R, y1 + bob * .8 - pitch * .8, d, a.array, 9); unproject(L, top + CH, d, a.array, 12); unproject(R, top + CH, d, a.array, 15); a.needsUpdate = true; });
+      this.roll += this.v * dt / 50; const go = clamp(this.v / 500); this.acc += dt * (this.wet ? 46 : 13) * go;
+      while (this.acc > 1) { this.acc--; if (this.wet) { const h = HUBS[Math.random() < .5 ? 0 : 1]; this.smoke.emit(x + dir * (h[0] - 40), top + 352, { vx: -dir * rand(40, 150) + dir * this.v * .25, vy: rand(-46, -8), a: rand(.05, .12), life: rand(.5, 1.1), r0: 4, r1: rand(16, 34), w: .3 }); } else this.smoke.emit(x - dir * 446, top + 318, { vx: -dir * rand(10, 50) + dir * this.v * .2, vy: rand(-14, -2), a: rand(.03, .07), life: rand(1.2, 2.6), r0: 5, r1: rand(20, 40), w: .5 }); }
+    }
+    this.smoke.step(dt); this.air.paint(live, c => {
+      this.smoke.draw(c); if (!this.on) return; const { x, dir, top } = this;
+      for (const [hx, hy] of HUBS) for (const o of [0, PI]) { const a = this.roll * dir + o; c.fillStyle = `rgba(196,204,160,${o ? .12 : .34})`; c.beginPath(); c.ellipse(x + dir * hx + Math.cos(a) * 8, top + hy + Math.sin(a) * 8, 5.5, 3, a, 0, TAU); c.fill(); }           // a glint going round on each hub
+      if (k < .01) return; const ly = this.lampY, ty = top + TAIL[1] + this.bob + this.pitch;
+      const f = c.createRadialGradient(this.lamp, ly, 0, this.lamp, ly, 130); f.addColorStop(0, `rgba(255,243,200,${.95 * k})`); f.addColorStop(.07, `rgba(252,226,158,${.55 * k})`); f.addColorStop(.28, `rgba(226,186,112,${.17 * k})`); f.addColorStop(1, 'rgba(200,150,80,0)'); c.fillStyle = f; c.fillRect(this.lamp - 130, ly - 130, 260, 260);
+      c.save(); c.translate(this.lamp, ly); c.scale(dir, 1); const b = c.createLinearGradient(0, 0, 420, 0); b.addColorStop(0, `rgba(250,226,160,${.17 * k * (1 + this.wet * .5)})`); b.addColorStop(1, 'rgba(230,200,130,0)'); c.fillStyle = b; c.beginPath(); c.moveTo(4, -9); c.quadraticCurveTo(210, -34, 420, -52); c.lineTo(420, 118); c.quadraticCurveTo(210, 62, 4, 11); c.closePath(); c.fill(); c.restore();     // the beam itself, in the damp air
+      const q = .45 + .55 * this.brake, r = c.createRadialGradient(this.tail, ty, 0, this.tail, ty, 40 + 46 * this.brake); r.addColorStop(0, `rgba(238,74,38,${.85 * q * k})`); r.addColorStop(.25, `rgba(205,44,20,${.40 * q * k})`); r.addColorStop(1, 'rgba(160,26,10,0)'); c.fillStyle = r; c.fillRect(this.tail - 90, ty - 90, 180, 180);
     });
   }
 }
 
 // ---------------------------------------------------------------- somebody else who is up: a window across the street
+const ROOM = [0, 0, 116, 258], SHADE = [120, 0, 116, 232], HER = [240, 0, 66, 145], HOLE = [316, 0, 116, 258], ARM = [440, 0, 40, 74], AT = [210, 34], HEM = 118;
 export class Lodger {
-  constructor(st) { this.e = st.add(new Easel([190, 20, 345, 310], 29.6, 2)); Object.assign(this, { light: 0, x: 1.4, blind: 0, face: 0, step: 0, hand: 0 }); this.busy = false; }
+  constructor(st, sheet) {
+    this.sheet = sheet; this.e = st.add(new Easel([190, 20, 345, 310], 29.6, 2)); const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }; this.pic = cv(232, 516); this.c = this.pic.getContext('2d');
+    this.dark = cv(66, 145); const d = this.dark.getContext('2d'); d.drawImage(sheet, ...HER, 0, 0, 66, 145); d.globalCompositeOperation = 'source-in'; d.fillStyle = '#16261d'; d.fillRect(0, 0, 66, 145); Object.assign(this, { light: 0, x: 1.4, blind: 0, face: 0, step: 0, hand: 0, turn: 1 }); this.busy = false;
+  }
   update() {
-    const l = 217, r = 318, t = 44, s = 265, b0 = 118, on = this.light > .004; this.e.paint(on, c => {
-      const k = this.light, by = lerp(b0, s - 3, this.blind); c.save();
-      const spill = c.createRadialGradient(267, 200, 30, 267, 200, 110); spill.addColorStop(0, `rgba(255,190,96,${.34 * k})`); spill.addColorStop(1, 'rgba(230,140,50,0)'); c.fillStyle = spill; c.fillRect(190, 20, 155, 290);
-      c.globalAlpha = k; c.beginPath(); c.moveTo(l + 1, by); c.lineTo(r - 1, by + 1.6); c.lineTo(r - 1.4, s + 1.6); c.lineTo(l + 1.4, s); c.closePath(); c.save(); c.clip();
-      const wall = c.createLinearGradient(l, 0, r, 0); wall.addColorStop(0, '#b98f4c'); wall.addColorStop(.55, '#dcb768'); wall.addColorStop(1, '#a87a3c'); c.fillStyle = wall; c.fillRect(l, t, 110, 230); c.fillStyle = 'rgba(104,66,34,.55)'; c.fillRect(l, 236, 110, 40); c.fillStyle = '#5b3420'; c.fillRect(226, 140, 24, 31); c.fillStyle = '#87a07c'; c.fillRect(229, 143, 18, 25); c.fillStyle = '#6d4a2a'; c.fillRect(296, 128, 30, 140); c.fillStyle = '#8f6536'; c.fillRect(300, 134, 22, 60);
-      const lamp = c.createRadialGradient(286, 178, 2, 286, 178, 60); lamp.addColorStop(0, 'rgba(255,240,180,.95)'); lamp.addColorStop(.25, 'rgba(255,220,140,.35)'); lamp.addColorStop(1, 'rgba(255,200,110,0)'); c.fillStyle = lamp; c.fillRect(l, 110, 110, 150); c.fillStyle = '#f7e6a8'; c.beginPath(); c.moveTo(279, 170); c.lineTo(293, 170); c.lineTo(298, 184); c.lineTo(274, 184); c.closePath(); c.fill();
-      this.figure(c, '#3a2a20', '#8c4a34'); paintOver(c, l, t, 110, 230, .55); c.restore();
-      // the blind, with the light behind it
-      c.beginPath(); c.moveTo(l + 1, t); c.lineTo(r - 1, t + 2); c.lineTo(r - 1, by + 2); c.lineTo(l + 1, by); c.closePath(); c.save(); c.clip(); const bl = c.createLinearGradient(0, t, 0, s); bl.addColorStop(0, '#6f7c46'); bl.addColorStop(1, '#b7a65a'); c.fillStyle = bl; c.fillRect(l, t, 110, 230); if (this.blind > .2) { c.globalAlpha = k * .5 * sstep(.2, .9, this.blind); this.figure(c, '#4a4a28', '#4a4a28', '#4a4a28'); c.globalAlpha = k; } paintOver(c, l, t, 110, 230, .5, 90); c.restore(); c.fillStyle = 'rgba(48,44,22,.8)'; c.fillRect(l + 2, by - 2, r - l - 4, 3);
-      c.fillStyle = 'rgba(30,38,34,.9)'; c.fillRect(l + 1, 187, r - l - 2, this.blind > .6 ? 0 : 3.5); c.restore();
+    const on = this.light > .004; this.e.paint(on, c => {
+      const o = this.c, k = this.light, S = this.sheet, by = lerp(HEM, 266, this.blind); o.setTransform(2, 0, 0, 2, -AT[0] * 2, -AT[1] * 2); o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1; o.drawImage(S, ...ROOM, ...AT, 116, 258);
+      o.globalAlpha = .34; for (const [a, b] of [[-5, 1], [-6, 2], [-4, 3]]) { o.globalAlpha = .13; this.her(o, this.dark, a, b); } o.globalAlpha = 1; this.her(o, S);      // her shadow on the wall, then her
+      const h = by - AT[1] + 4; o.fillStyle = 'rgba(22,26,20,.32)'; o.fillRect(AT[0], by, 116, 5); o.drawImage(S, SHADE[0], SHADE[3] - h, 116, h, AT[0], AT[1] - 2, 116, h);                       // the shade comes down off its roller
+      if (this.blind > .05) { o.save(); o.beginPath(); o.rect(AT[0], AT[1], 116, by - AT[1] - 3); o.clip(); for (const [a, b] of [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) { o.globalAlpha = .13; this.her(o, this.dark, a + 3, b); } o.restore(); o.globalAlpha = 1; }
+      o.globalCompositeOperation = 'destination-in'; o.drawImage(S, ...HOLE, ...AT, 116, 258);
+      c.globalAlpha = k; c.drawImage(this.pic, ...AT, 116, 258); const m = (1 - .6 * this.blind) * k;
+      c.globalAlpha = 1; const g = c.createLinearGradient(0, 265, 0, 284); g.addColorStop(0, `rgba(206,150,74,${.34 * m})`); g.addColorStop(.35, `rgba(196,136,66,${.14 * m})`); g.addColorStop(1, 'rgba(180,120,60,0)'); c.fillStyle = g; c.fillRect(214, 266, 107, 18); for (const [x, w] of [[213, -7], [320, 8]]) { const q = c.createLinearGradient(x, 0, x + w, 0); q.addColorStop(0, `rgba(210,130,60,${.20 * m})`); q.addColorStop(1, 'rgba(190,100,40,0)'); c.fillStyle = q; c.fillRect(Math.min(x, x + w), 128, Math.abs(w), 134); }      // a little of it on the sill and the brick
     });
   }
-  figure(c, dark, dress, skin = '#c48e60') {                    // a woman in a slip; face: -1 and 1 are her two profiles, 0 looks out
-    const x = lerp(217, 318, this.x), y = 268 + Math.abs(Math.sin(this.step)) * -1.6, f = this.face, q = this.hand; c.save(); c.translate(x, y); c.scale(1.02, 1.02);
-    c.fillStyle = dark; c.beginPath(); c.ellipse(-f * 5.5, -83, 9.2 - Math.abs(f), 10.5, 0, 0, TAU); c.fill();                                                   // hair to the shoulder, behind
-    c.fillStyle = skin; limb(c, [[-12, -62], [-16, -46], [-12.5, -31]], [3.6, 3.1, 2.4]);
-    c.fillStyle = dress; c.beginPath(); c.moveTo(-15, 4); c.bezierCurveTo(-17, -26, -11, -38, -12, -53); c.bezierCurveTo(-12, -58, -9, -60, -8, -63); c.quadraticCurveTo(0, -55, 8, -63); c.bezierCurveTo(9, -60, 12, -58, 12, -53); c.bezierCurveTo(11, -38, 17, -26, 15, 4); c.closePath(); c.fill(); c.strokeStyle = dress; c.lineWidth = 1.3; c.beginPath(); c.moveTo(-8, -62); c.lineTo(-7.4, -70); c.moveTo(8, -62); c.lineTo(7.4, -70); c.stroke();
-    c.fillStyle = skin; c.beginPath(); c.moveTo(-12.6, -64); c.quadraticCurveTo(-4, -70, -3.4, -79); c.lineTo(3.8, -79); c.quadraticCurveTo(4, -70, 12.6, -64); c.quadraticCurveTo(9, -61, 8, -62); c.quadraticCurveTo(0, -54, -8, -62); c.quadraticCurveTo(-10, -60, -12.6, -64); c.fill();
-    limb(c, [[12, -62], [lerp(16, 22, q), lerp(-46, -74, q)], [lerp(12.5, 13, q), lerp(-31, -96, q)]], [3.6, 3.1, 2.4]);
-    c.fillStyle = dark; c.beginPath(); c.ellipse(-f * 1.6, -90, 9, 9.4, 0, 0, TAU); c.fill(); c.fillStyle = skin; c.beginPath(); c.ellipse(f * 3.6, -86.5, 6.2, 8.2, f * .1, 0, TAU); c.fill();
-    c.fillStyle = dark; c.beginPath(); c.moveTo(-8.6 - f, -86); c.quadraticCurveTo(-7 + f * 2, -98, 2 + f * 2, -96); c.quadraticCurveTo(9 + f, -95, 8.4 - f * .4, -86); c.quadraticCurveTo(6 + f * 3, -92, 1 + f * 3.4, -92.4); c.quadraticCurveTo(-6 + f * 3.4, -92, -8.6 - f, -86); c.fill();
-    if (skin !== dark) { c.fillStyle = 'rgba(48,26,18,.75)'; for (const e of [-2.7, 2.7]) if (Math.abs(f) < .75 || e * f > 0) c.fillRect(f * 4.6 + e * (1 - Math.abs(f) * .3) - 1.1, -87.6, 2.2, 1.1); c.fillStyle = 'rgba(140,40,30,.8)'; c.fillRect(f * 5 - 1.5, -81.8, 3, 1.1); }
-    c.restore();
+  her(c, img, dx = 0, dy = 0) {
+    const s = img === this.sheet, [sx, sy] = s ? HER : [0, 0], x = lerp(214, 320, this.x) + dx, y = 137 + dy + Math.abs(Math.sin(this.step)) * -1.5 + Math.sin(clock.t * 1.1) * .35, f = this.face; c.save(); c.translate(x, y); c.rotate(Math.sin(this.step) * .012); c.scale(this.turn, 1);
+    c.drawImage(img, sx, sy + 28, 66, 117, -31, 28, 66, 117); c.save(); c.translate(0, 31); c.rotate(-f * .055); c.drawImage(img, sx, sy, 66, 29, -31 - f * 1.1, -31, 66, 29); c.restore();
+    if (this.hand > .01 && s) { c.translate(14, 42); c.rotate(lerp(2.5, .05, this.hand)); c.drawImage(img, ...ARM, -20, -66, 40, 74); } c.restore();
   }
-  async walk(x, d) { const s = this.step; to(this, { step: s + d * 5.2 }, d, t => t); await to(this, { x }, d, ease.io); }
-  /** cannot sleep: comes to the window, looks down at the four of you for a while, and pulls the blind */
+  async walk(x, d) { const s = this.step; to(this, { step: s + d * 4.6 }, d, t => t); await to(this, { x }, d, ease.io); }
+  /** cannot sleep: comes to the window, looks down at the four of you for a while, and pulls the shade */
   async wakeful() {
-    this.busy = true; Object.assign(this, { x: 1.45, blind: 0, face: 0, hand: 0 }); await to(this, { light: .8 }, .05); await to(this, { light: .35 }, .06); await to(this, { light: 1 }, .1); await wait(1.4);
-    this.face = -1; await this.walk(.52, 3.4); await wait(.4); await to(this, { face: .1 }, .8, ease.soft); await wait(4.5); await to(this, { face: .8 }, .9, ease.soft); await wait(2.6); await to(this, { face: .1 }, .8, ease.soft); await wait(1.2);
-    await to(this, { hand: 1 }, .7, ease.soft); await to(this, { blind: 1 }, .9, ease.io); await to(this, { hand: 0 }, .7, ease.soft); await wait(2); to(this, { face: 1 }, .6, ease.soft); await this.walk(1.45, 2.6); await wait(3.2); await to(this, { light: 0 }, .12); this.busy = false;
+    this.busy = true; Object.assign(this, { x: 1.5, blind: 0, face: 0, hand: 0, turn: 1 }); await to(this, { light: .8 }, .05); await to(this, { light: .35 }, .06); await to(this, { light: 1 }, .1); await wait(1.4);
+    await this.walk(.46, 3.8); await wait(1); await to(this, { face: 1 }, 1.2, ease.soft); await wait(4); await to(this, { face: -.7 }, 1.4, ease.soft); await wait(3); await to(this, { face: .4 }, 1.1, ease.soft); await wait(1.6);
+    await to(this, { hand: 1 }, .8, ease.soft); await wait(.15); to(this, { hand: 0 }, 1.1, ease.io); await to(this, { blind: 1 }, .95, ease.io); await wait(1.8); await to(this, { turn: -1 }, .5, ease.io); await this.walk(1.5, 3); await wait(3.2); await to(this, { light: 0 }, .12); this.busy = false;
   }
 }
 
@@ -133,9 +120,10 @@ export class Cat {
 
 // ---------------------------------------------------------------- a woman going home late, along the far pavement
 export class Walker {
-  constructor(st) { this.e = st.add(new Easel([-330, 470, 830, 960], 28, 1)); this.on = false; Object.assign(this, { x: -260, dir: 1, ph: 0, wet: 1, look: 0 }); }
+  constructor(st) { this.e = st.add(new Easel([-330, 470, 830, 960], 28, 1)); this.e.mesh.material.uniforms.kind.value = 7; this.on = false; Object.assign(this, { x: -260, dir: 1, ph: 0, wet: 1, look: 0 }); }
   update() {
     this.e.paint(this.on, c => {
+      this.e.mesh.material.uniforms.box2.value.set(this.x, 943, 0, 0);
       const { x, dir, ph } = this, y = 943 - .012 * x, near = Math.exp(-(((x - 745) / 120) ** 2)), door = Math.exp(-(((x - 640) / 260) ** 2)), k = .50 + .30 * door + .5 * near, t = [1, 1.04, 1.02]; const col = v => lit(v, k, t); c.save();
       const sh = c.createRadialGradient(0, 0, 0, 0, 0, 1); sh.addColorStop(0, 'rgba(8,16,16,.55)'); sh.addColorStop(1, 'rgba(8,16,16,0)'); c.save(); c.translate(x, y); c.scale(66, 8); c.fillStyle = sh; c.fillRect(-1, -1, 2, 2); c.restore();
       c.translate(x, y); c.scale(dir * .98, .98); const bob = -Math.abs(Math.sin(ph)) * 4.5, lean = .035;
@@ -144,14 +132,14 @@ export class Walker {
       const sw = Math.sin(ph) * 9; c.translate(0, bob); c.rotate(lean);
       // the coat: bottle green, fur at the collar and cuffs
       c.fillStyle = col([44, 72, 58]); c.beginPath(); c.moveTo(-15, -278); c.bezierCurveTo(-32, -262, -31, -220, -28, -190); c.bezierCurveTo(-32, -150, -40 - sw * .5, -110, -42 - sw, -84); c.quadraticCurveTo(0, -74, 42 + sw, -86); c.bezierCurveTo(36 + sw * .4, -130, 27, -160, 25, -192); c.bezierCurveTo(28, -226, 29, -262, 16, -278); c.closePath(); c.fill();
-      c.strokeStyle = col([22, 38, 32]); c.lineWidth = 2; c.beginPath(); c.moveTo(12, -268); c.quadraticCurveTo(18, -190, 20 + sw * .8, -88); c.stroke(); c.fillStyle = col([70, 104, 82]); c.globalAlpha = .5; c.beginPath(); c.moveTo(14, -262); c.bezierCurveTo(26, -230, 24, -180, 36 + sw, -90); c.lineTo(26 + sw, -88); c.bezierCurveTo(16, -180, 18, -230, 14, -262); c.fill(); c.globalAlpha = 1;
-      c.fillStyle = col([150, 104, 76]); c.beginPath(); c.ellipse(8, -300, 13, 17, .05, 0, TAU); c.fill(); c.beginPath(); c.moveTo(19, -304); c.lineTo(24.5, -297); c.lineTo(18, -294); c.fill();
+      c.strokeStyle = col([22, 38, 32]); c.lineWidth = 2; { c.save(); c.clip(); const g = c.createLinearGradient(-40, 0, 44, 0); g.addColorStop(0, col([20, 34, 30])); g.addColorStop(.34, col([30, 52, 43])); g.addColorStop(.42, col([46, 76, 60])); g.addColorStop(.70, col([58, 92, 70])); g.addColorStop(.80, col([92, 128, 92])); g.addColorStop(1, col([60, 92, 72])); c.fillStyle = g; c.fillRect(-90, -290, 190, 220); c.fillStyle = col([22, 36, 32]); for (const [a, b, w] of [[-12, -26, 7], [4, 2, 5], [16, 24, 4]]) { c.globalAlpha = .75; c.beginPath(); c.moveTo(a, -205); c.quadraticCurveTo(a, -140, b + sw * .7 - w, -76); c.lineTo(b + sw * .7 + w, -76); c.quadraticCurveTo(a + 4, -140, a, -205); c.fill(); } c.globalAlpha = 1; c.restore(); } 
+      c.fillStyle = col([108, 70, 52]); c.beginPath(); c.ellipse(8, -300, 13, 17, .05, 0, TAU); c.fill(); c.fillStyle = col([188, 140, 98]); c.beginPath(); c.ellipse(13.5, -298, 7.5, 14, .10, 0, TAU); c.fill(); c.fillStyle = col([62, 38, 30]); c.fillRect(13, -304, 6, 2.4); c.fillStyle = col([134, 54, 42]); c.fillRect(16, -291.5, 4.5, 2.4); c.beginPath(); c.moveTo(19, -304); c.lineTo(24.5, -297); c.lineTo(18, -294); c.fill();
       c.fillStyle = col([120, 74, 44]); c.beginPath(); c.ellipse(-2, -274, 25, 13, .08, 0, TAU); c.fill(); c.fillStyle = col([152, 98, 58]); c.beginPath(); c.ellipse(5, -277, 15, 8, .1, 0, TAU); c.fill();
       c.fillStyle = col([176, 158, 92]); c.beginPath(); c.moveTo(-17, -300); c.bezierCurveTo(-20, -334, 18, -338, 23, -312); c.quadraticCurveTo(27, -304, 26, -301); c.quadraticCurveTo(4, -312, -17, -296); c.closePath(); c.fill(); c.fillStyle = col([96, 80, 44]); c.beginPath(); c.moveTo(-18, -305); c.quadraticCurveTo(4, -318, 25, -307); c.lineTo(25, -302); c.quadraticCurveTo(4, -313, -18, -299); c.closePath(); c.fill();
       // the arm that is holding the umbrella, or not
       const u = this.wet; c.fillStyle = col([36, 60, 49]); const sh_ = [2, -262], hd = [lerp(6 + Math.sin(ph) * 20, 26, u), lerp(-172, -262, u)], el = joint(sh_, hd, 50, 48, lerp(-1, 1, u) > 0 ? 1 : -1); limb(c, [sh_, el, hd], [13, 11, 8.5]); c.fillStyle = col([120, 74, 44]); c.beginPath(); c.arc(hd[0], hd[1], 9, 0, TAU); c.fill(); c.fillStyle = col([150, 104, 76]); c.beginPath(); c.arc(hd[0] + 3, hd[1] - 7, 6, 0, TAU); c.fill();
       if (u > .01) { c.globalAlpha = u; c.strokeStyle = col([60, 52, 40]); c.lineWidth = 3; c.beginPath(); c.moveTo(hd[0] + 2, hd[1] + 14); c.lineTo(hd[0] - 8, -396); c.stroke(); c.save(); c.translate(hd[0] - 9, -392); c.rotate(.10); const g = c.createLinearGradient(-90, -40, 90, 40); g.addColorStop(0, col([20, 26, 28])); g.addColorStop(.6, col([46, 56, 58])); g.addColorStop(1, col([78, 92, 88])); c.fillStyle = g; c.beginPath(); c.moveTo(-98, 34); c.bezierCurveTo(-84, -22, -40, -40, 0, -42); c.bezierCurveTo(42, -40, 86, -20, 98, 36); for (let i = 0; i < 4; i++) { const a = 98 - i * 49; c.quadraticCurveTo(a - 24.5, 18, a - 49, 34 + (i < 3 ? 1 : 0)); } c.closePath(); c.fill(); c.strokeStyle = col([16, 20, 22]); c.lineWidth = 1.6; for (const a of [-49, 0, 49]) { c.beginPath(); c.moveTo(0, -42); c.quadraticCurveTo(a * .9, -24, a, 33); c.stroke(); } c.beginPath(); c.moveTo(0, -42); c.lineTo(0, -52); c.stroke(); c.restore(); c.globalAlpha = 1; }
-      c.restore(); paintOver(c, x - 120, y - 450, 240, 460, .62, dir > 0 ? 78 : 102);
+      c.restore();
     });
   }
   async pass(dir = 1, wet = 1, d = 15) { this.on = true; this.wet = wet; this.dir = dir; const a = dir > 0 ? -290 : 900, b = dir > 0 ? 900 : -290, T = Math.abs(b - a) / 118, p0 = this.ph; await during(T, k => { this.x = lerp(a, b, k); this.ph = p0 + k * T * 118 / 123 * PI; }); this.on = false; }

@@ -22,7 +22,7 @@ export const depth = {
 
 // ------------------------------------------------------------------ what the night is doing, shared by every plate
 const u = v => ({ value: v });
-export const AIR = { uT: u(0), uDay: u(0), uSun: u(-900), uWarm: u(0), uWet: u(0), uRain: u(0), uFlash: u(0), uBeam: u(new THREE.Vector4(0, 1, 0, 0)), uSeen: u(null), uView: u(new THREE.Vector4(1, 1, 0, 0)), uRes: u(new THREE.Vector2(1, 1)) };
+export const AIR = { uT: u(0), uDay: u(0), uSun: u(-900), uWarm: u(0), uWet: u(0), uRain: u(0), uFlash: u(0), uBeam: u(new THREE.Vector4(0, 1, 0, 0)), uTail: u(new THREE.Vector4(0, 0, 0, 0)), uPass: u(new THREE.Vector4(0, 0, 0, 0)), uSeen: u(null), uView: u(new THREE.Vector4(1, 1, 0, 0)), uRes: u(new THREE.Vector2(1, 1)) };
 const D0 = 10.5;        // the depth that keeps still when you lean
 
 const vert = `
@@ -38,7 +38,7 @@ uniform sampler2D uSeen; uniform vec4 uView;
 vec3 seen(vec2 q, float d){ vec2 n = vec2((q.x - ${(W / 2).toFixed(1)}) * uView.x, -(q.y - ${(H / 2).toFixed(1)}) * uView.y) / ${F.toFixed(1)} - uView.zw * (1. / d - 1. / ${D0.toFixed(1)}); return textureLod(uSeen, clamp(n * .5 + .5, .002, .998), 0.).rgb; }`;
 const frag = `
 uniform sampler2D map, map2; uniform vec4 box; uniform float alpha, shade; uniform bool proj, premul; uniform int kind;
-uniform float uT, uDay, uSun, uWarm, uWet, uRain, uFlash; uniform vec4 uBeam;
+uniform float uT, uDay, uSun, uWarm, uWet, uRain, uFlash; uniform vec4 uBeam, uTail, box2;
 varying vec3 vP; varying vec2 vUv;
 ${NOISE}${SEEN}
 float base(float x){ return 934. - .016 * x; }                                   // the foot of the shops across the street
@@ -86,27 +86,59 @@ vec3 rained(vec3 c, vec2 p){
   wetc += (vec3(.26, .33, .28) + r * 1.1) * ring * .62 * (.30 + .70 * smoothstep(.02, .4, dot(c, vec3(.33))));
   return mix(c, wetc, gr * smoothstep(0., .35, uWet));
 }
+// a car's lamps at x = uBeam.x, pointing uBeam.y: along the road, and raking across the fronts of the shops
+vec3 headlit(vec3 c, vec2 p, vec2 uv){
+  float dir = uBeam.y, lx = uBeam.x, gr = smoothstep(0., 6., p.y - base(p.x)), ah = (p.x - lx) * dir, dy = p.y - 931.; vec3 warm = vec3(1., .88, .62), add = vec3(0.);
+  float cone = smoothstep(-20., 60., ah) * exp(-ah / 760.);
+  float road = gr * cone * exp(-pow((p.y - 1040. - ah * .035) / (34. + ah * .12), 2.)) * (1.55 + .8 * exp(-pow((ah - 230.) / 120., 2.)));
+  float reach = 60. + max(ah, 0.) * .62, wall = (1. - gr) * cone * exp(-pow((dy + 30.) / reach, 2.) * 1.5) * smoothstep(20., 190., ah) * 1.35;
+  if (wall > .002) {                                                              // whatever stands proud of the wall is lit on the near side and throws a shadow on the far one
+    vec2 e = vec2(2.2, 0.) / (box.zw - box.xy); float slope = dot(texture2D(map, uv + e).rgb - texture2D(map, uv - e).rgb, vec3(.45)) * dir; wall *= clamp(1. + slope * 5.5, .25, 2.2);
+    float s = 1.; for (int i = 0; i < 5; i++) { float a = i == 0 ? -79. : i == 1 ? 92. : i == 2 ? 397. : i == 3 ? 580. : 860., d = (p.x - a) * dir, off = (a - lx) * dir; if (off > 0. && p.y > 402.) { s *= 1. - .78 * smoothstep(8., 17., d) * (1. - smoothstep(14. + off * .08, 30. + off * .20, d)); wall *= 1. + .8 * smoothstep(14., 8., abs(d)); } } wall *= s;
+    float glass = smoothstep(.17, .09, dot(c, vec3(.333))); add += warm * glass * .42 * (exp(-pow((ah - 210. - (931. - p.y) * .10) / 30., 2.)) + .25 * exp(-pow((ah - 250.) / 95., 2.))) * exp(-pow((p.y - 760.) / 120., 2.)) * (.6 + .4 * vn(p * vec2(.4, .03)));      // and it slides across the glass
+  }
+  float up = (1. - gr) * smoothstep(420., 330., p.y) * exp(-pow((ah - 330.) / 380., 2.)) * .26;                                        // a little thrown up on the brick
+  add += ((c * 2.3 + vec3(.075, .062, .034)) * warm * (road + wall * .95) + c * warm * up * 1.6) * uBeam.z;
+  float bh = (uTail.x - p.x) * dir, t = exp(-pow((bh - 70.) / 190., 2.)) * smoothstep(-90., 40., bh); add += (c * 2.6 + .05) * vec3(1., .15, .07) * t * (gr * exp(-pow((p.y - 1040.) / 55., 2.)) + (1. - gr) * .5 * exp(-pow((p.y - 850.) / 120., 2.))) * uTail.y;
+  return 1. - (1. - c) * exp(-add);
+}
+/** the drawing gone over with a brush: every dab takes one colour from under its middle */
+vec4 brushed(vec2 p0){
+  vec4 o = vec4(0.); vec2 p = p0 - box2.xy;                                       // the strokes belong to the figure, not to the screen
+  for (int i = 0; i < 3; i++) {
+    float a = i == 0 ? 1.35 : i == 1 ? 1.75 : .9; vec2 s = i == 0 ? vec2(9., 3.2) : i == 1 ? vec2(6., 2.4) : vec2(4., 1.8), q = mat2(cos(a), -sin(a), sin(a), cos(a)) * p / s; q.x += h21(vec2(floor(q.y), float(i))) * 7.; vec2 id = floor(q), f = fract(q) - .5; float r = h21(id + float(i) * 31.);
+    vec2 m = p - transpose(mat2(cos(a), -sin(a), sin(a), cos(a))) * ((f + (vec2(r, h21(id + 5.)) - .5) * .5) * s); vec4 t = texture2D(map, (m + box2.xy - box.xy) / (box.zw - box.xy)); t.rgb *= .90 + .22 * h21(id + 9.) + .05 * sin(f.y * 19.); float k = i == 0 ? 1. : smoothstep(.5, .32, abs(f.x)) * smoothstep(.5, .30, abs(f.y)) * (i == 1 ? .85 : .7) * step(.25, r); o = mix(o, t, k);
+  }
+  vec4 e = texture2D(map, (p0 + (vec2(vn(p * .31), vn(p * .31 + 40.)) - .5) * 2.6 - box.xy) / (box.zw - box.xy)); vec3 col = mix(e.rgb / max(e.a, .01), o.rgb / max(o.a, .01), smoothstep(.2, .8, o.a) * .85); return vec4(col * (.94 + .12 * vn(p * vec2(.9, .5))), 1.) * e.a;
+}
 void main(){
   vec2 uv = vUv, p = vec2(-vP.x, vP.y) / vP.z * ${F.toFixed(1)} + vec2(${(W / 2).toFixed(1)}, ${(H / 2).toFixed(1)});
   if (proj) uv = (p - box.xy) / (box.zw - box.xy);
   vec4 c = texture2D(map, uv);
+  if (kind == 7) c = brushed(p);
   if (kind > 0) {
     if (uDay > 0.) {
       if (kind < 3) c.rgb = day(c.rgb, p, uv);
       else { float w = pane(c.rgb, p); c.rgb = mix(c.rgb, opposite(c.rgb, p) * mix(vec3(.55, .66, .80), vec3(1.), smoothstep(.5, 1., uDay)), w * uDay * .92); }   // and it comes up in the far window too
     }
     if (kind == 1) {
-      if (uBeam.z > 0.) {                                                          // headlights
-        float gr = smoothstep(0., 6., p.y - base(p.x)), a = uBeam.x + uBeam.y * 300., g = gr * exp(-pow((p.x - a) / 330., 2.) - pow((p.y - 1045.) / 62., 2.)), wl = (1. - gr) * smoothstep(300., 640., p.y) * exp(-pow((p.x - uBeam.x - uBeam.y * 470.) / 230., 2.) - pow((p.y - 800.) / 170., 2.));
-        float t = exp(-pow((p.x - uBeam.x + uBeam.y * 620.) / 190., 2.) - pow((p.y - 1050.) / 60., 2.)) * gr;
-        vec3 add = ((c.rgb * 1.9 + vec3(.07, .06, .035)) * vec3(1., .90, .66) * (g + wl * .8) + (c.rgb * 1.1 + .03) * vec3(1., .16, .08) * t * .6) * uBeam.z; c.rgb = 1. - (1. - c.rgb) * exp(-add * 1.05);
-      }
+      if (uBeam.z > 0. || uTail.y > 0.) c.rgb = headlit(c.rgb, p, uv);
       if (uWet > 0.) c.rgb = rained(c.rgb, p);
     }
-    if (kind == 3 && uBeam.w > 0.) { float w = pane(c.rgb, p), d = length((p - vec2(uBeam.x, 792.)) / vec2(1.35, 1.)); c.rgb += vec3(1., .90, .66) * w * uBeam.w * (exp(-d * d / 420.) * .8 + exp(-d / 62.) * .28); }
+    if (kind == 3 && (uBeam.z > 0. || uBeam.w > 0.)) {
+      float w = pane(c.rgb, p), d = length((p - vec2(uBeam.x, 905.)) * vec2(.62, 1.)); vec3 warm = vec3(1., .88, .62); c.rgb = 1. - (1. - c.rgb) * exp(-warm * w * uBeam.w * (exp(-d / 74.) * .95 + exp(-pow((p.x - uBeam.x - uBeam.y * 260.) / 300., 2.)) * smoothstep(560., 860., p.y) * .16));     // passing at the back
+      float in_ = uBeam.z * smoothstep(-1100., -300., uBeam.x * uBeam.y) * step(0., uBeam.y) * (1. - smoothstep(620., 800., uBeam.x)); if (in_ > 0.) {      // coming at the corner: the light walks round the room, and the shadow of the posts with it
+        float t = (p.x - 1040.) / 1500., a = 1.; for (int i = 0; i < 2; i++) { float m = i == 0 ? 938. : 1042., s = m + (m - uBeam.x) * (.62 + .4 * float(i)) + (p.y - 600.) * .12; a *= 1. - .85 * exp(-pow((p.x - s) / (30. + (m - uBeam.x) * .035), 2.)); }
+        float front = smoothstep(0., 160., p.x - 900.) * (1. - smoothstep(1500., 2700., p.x + uBeam.x * .4)); c.rgb = 1. - (1. - c.rgb) * exp(-(c.rgb * 1.25 + .02) * warm * front * a * in_ * (1. - .72 * w) * smoothstep(1000., 820., p.y)); }
+    }
+    if (kind == 2 && (uBeam.z > 0. || uTail.y > 0.)) {                               // the diner's own corner catches it
+      float a = (p.x - uBeam.x) * uBeam.y, k = smoothstep(0., 80., a) * exp(-a / 420.) * exp(-pow((p.y - 960.) / 230., 2.)) * (1. - smoothstep(880., 1300., p.x)) * uBeam.z * step(0., uBeam.y), r = exp(-pow((p.x - uTail.x) / 190., 2.)) * exp(-pow((p.y - 980.) / 120., 2.)) * (1. - smoothstep(800., 1000., p.x)) * uTail.y;
+      c.rgb = 1. - (1. - c.rgb) * exp(-(c.rgb * 2.2 + .035) * (vec3(1., .88, .62) * k + vec3(1., .13, .06) * r * .6));
+    }
     if (uFlash > 0.) { vec3 add = (c.rgb * vec3(.95, 1.15, 1.35) + vec3(.03, .045, .06)) * uFlash * (kind == 3 ? pane(c.rgb, p) : kind == 1 ? mix(1., .42, smoothstep(0., 6., p.y - base(p.x)) * uWet) : 1.) * (1. - uDay); c.rgb = 1. - (1. - c.rgb) * exp(-add); }
   }
   if (!premul) c.rgb *= c.a;
+  if (kind == 6) { vec3 q = texture2D(map2, (p - box2.xy) / (box2.zw - box2.xy)).rgb; c.rgb = mix(c.rgb, vec3(.115, .175, .20) * c.a, .30) * (1. + uDay * .5); c *= pane(q, p) * .92; }        // something seen through both windows
   c.rgb *= shade;
   gl_FragColor = c * alpha;
 }`;
@@ -115,7 +147,7 @@ export function material(map, box, o = {}) {
   return new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(...box) }, alpha: { value: 1 }, shade: { value: 1 }, proj: { value: !!o.proj }, premul: { value: !!o.premul }, kind: { value: o.kind ?? 0 }, map2: { value: null }, ...AIR },
+    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(...box) }, alpha: { value: 1 }, shade: { value: 1 }, proj: { value: !!o.proj }, premul: { value: !!o.premul }, kind: { value: o.kind ?? 0 }, map2: { value: o.map2 ?? null }, box2: { value: new THREE.Vector4(...(o.box2 ?? [0, 0, 1, 1])) }, ...AIR },
   });
 }
 

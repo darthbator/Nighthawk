@@ -41,6 +41,8 @@ their painted outlines, so at rest they are the painting's own pixels.
   craigsmith; 867051 by IENBA; 128124 by Framefive; and 138251, 214314, 342367, 426885, 489741, 532392, 543575, 568784, 681832,
   712914, 724709, 742836, 756236, 760054, 764530, 847471, 870877, 874903. The radio is playing *I'll See You in My Dreams* by Isham
   Jones with Ray Miller's Orchestra (Brunswick 2788, 1924), in the public domain in the United States
+- `tools/build_passers.py` paints the car and the lit room across the street in planes and dabs, using only the painting's own
+  colours, with the shade, wall, door and woman made out of Hopper's paint
 - `tools/build_dawn.py` repaints the street in the light of Hopper's *Early Sunday Morning* (1930)
 - `tools/extend.py` paints the street and diner beyond the edges of the canvas, seen on the way in: every band runs on
   along its own line with brushwork re-laid from elsewhere in the picture, nothing mirrored
